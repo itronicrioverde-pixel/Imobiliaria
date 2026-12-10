@@ -336,9 +336,9 @@ html{scroll-behavior:auto}
 #publicView > .topbar,#publicView:not(.catalog-mode) > .topbar,#publicView.catalog-mode > .topbar{position:relative;top:auto;left:auto;right:auto;transform:none;width:calc(100% - 20px);padding:10px 0;margin:0 auto}
 }
 </style><style>@media(max-width:345px){#publicView .top-actions{flex-wrap:wrap}}</style><style id="v41-wide-carousel">
-#publicView #inicio.hero{display:block;width:100%;height:auto;aspect-ratio:16/9;min-height:0;max-height:none;padding:0;margin:0;border-radius:0;overflow:hidden;background:#15212b;box-shadow:none}
+#publicView #inicio.hero{display:block;width:100%;height:auto;aspect-ratio:16/7;min-height:0;max-height:none;padding:0;margin:0;border-radius:0;overflow:hidden;background:#15212b;box-shadow:none}
 #publicView #inicio .hero-media{position:absolute;inset:0;width:100%;height:100%;margin:0;z-index:-2;overflow:hidden;touch-action:pan-y}
-#publicView #inicio .hero-media img{position:absolute;inset:0;display:block;width:100%;height:100%;aspect-ratio:auto;object-fit:cover;object-position:center;opacity:0;transform:none;animation:none;transition:opacity .9s ease;pointer-events:none}
+#publicView #inicio .hero-media img{position:absolute;inset:0;display:block;width:100%;height:100%;aspect-ratio:auto;object-fit:cover;object-position:center top;opacity:0;transform:none;animation:none;transition:opacity .9s ease;pointer-events:none}
 #publicView #inicio .hero-media img.is-active,#publicView #inicio .hero-media img:only-child{opacity:1}
 #publicView #inicio.hero::before{display:block;content:"";background:linear-gradient(0deg,#10182255,transparent 25%);pointer-events:none;z-index:-1}
 #publicView #inicio .hero-grid{position:absolute;bottom:clamp(28px,4vw,60px);left:clamp(18px,4vw,65px);right:auto;display:block;width:max-content;max-width:calc(100% - 36px);margin:0;z-index:2;padding:0}
@@ -353,8 +353,16 @@ html{scroll-behavior:auto}
 #publicView #inicio .facade-dots button::after{content:"";width:6px;height:6px;border-radius:50%;background:#ffffff80;transition:width .25s,background .25s}
 #publicView #inicio .facade-dots button[aria-current="true"]{width:24px}
 #publicView #inicio .facade-dots button[aria-current="true"]::after{width:16px;background:#fff;border-radius:10px}
-@media(max-width:760px){#publicView #inicio.hero{aspect-ratio:auto;padding:0 0 12px;background:#15212b}#publicView #inicio .hero-media{position:relative;inset:auto;aspect-ratio:16/9;height:auto;z-index:0}#publicView #inicio .hero-media img{object-fit:contain;background:#15212b}#publicView #inicio.hero::before{display:none}#publicView #inicio .hero-grid{position:relative;bottom:auto;left:auto;margin:12px auto 0;width:calc(100% - 28px);max-width:none;display:flex;justify-content:flex-start}#publicView #inicio .hero-grid>[data-flow="vender"]{width:min(100%,335px);min-height:56px;padding:9px 13px}#publicView #inicio .facade-nav{bottom:auto;top:calc((100vw * 9 / 16) - 39px);gap:2px;padding:1px 5px}#publicView #inicio .facade-nav>button{width:29px;height:29px}#publicView #inicio .facade-dots button{width:16px}#publicView #inicio .facade-dots button[aria-current="true"]{width:20px}}
+@media(max-width:760px){#publicView #inicio.hero{aspect-ratio:auto;padding:0 0 12px;background:#15212b}#publicView #inicio .hero-media{position:relative;inset:auto;aspect-ratio:16/9;height:auto;z-index:0}#publicView #inicio .hero-media img{object-fit:contain;object-position:center;background:#15212b}#publicView #inicio.hero::before{display:none}#publicView #inicio .hero-grid{position:relative;bottom:auto;left:auto;margin:12px auto 0;width:calc(100% - 28px);max-width:none;display:flex;justify-content:flex-start}#publicView #inicio .hero-grid>[data-flow="vender"]{width:min(100%,335px);min-height:56px;padding:9px 13px}#publicView #inicio .facade-nav{bottom:auto;top:calc((100vw * 9 / 16) - 39px);gap:2px;padding:1px 5px}#publicView #inicio .facade-nav>button{width:29px;height:29px}#publicView #inicio .facade-dots button{width:16px}#publicView #inicio .facade-dots button[aria-current="true"]{width:20px}}
 @media(prefers-reduced-motion:reduce){#publicView #inicio .hero-media img{transition:none}#publicView #inicio .hero-grid>[data-flow="vender"]{animation:none}}
+</style>
+<style id="v49-facade-height">
+/* Desktop: explicit panoramic height, including Safari versions that ignore aspect-ratio. */
+@media (min-width:761px){
+ #publicView #inicio.hero{height:43.75vw!important;max-height:80vh!important;min-height:0!important;aspect-ratio:auto!important;box-sizing:border-box!important;}
+ #publicView #inicio.hero .hero-media{height:100%!important;max-height:100%!important;min-height:0!important;}
+ #publicView #inicio.hero .hero-media img{height:100%!important;max-height:100%!important;object-fit:cover;object-position:center top;}
+}
 </style>
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none"><symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/></symbol><symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="9" r="5"/><path d="m12 13 8 8m-4-4 3-3m-1 5 3-3"/></symbol><symbol id="chart" viewBox="0 0 24 24"><path d="M3 20h18M5 16v-4m5 4V9m5 7V6m5 10V3M4 9l5-5 4 2 6-4"/></symbol><symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol><symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol><symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol></svg>
