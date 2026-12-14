@@ -1,28 +1,15 @@
-# ApêHouse | Rogério
+# Imobiliaria
 
-Site imobiliário preparado para o projeto Firebase `imobiliario-e62c6` no plano gratuito.
+O `index.html` é o arquivo original enviado ao repositório no primeiro commit. A versão hospedada está em https://captacaoimobi.web.app e também em https://imobiliario-e62c6.web.app.
 
-Endereço para compartilhar: https://captacaoimobi.web.app. O endereço anterior, https://imobiliario-e62c6.web.app, continua ativo. Os dois usam o mesmo projeto e recebem a mesma versão do site.
+O formulário e o painel usam apenas o armazenamento local do navegador, como no arquivo original. Nenhum cadastro é enviado ao Firebase nem recebido por Rogério por meio do site. Os avisos de demonstração do arquivo original continuam visíveis.
 
-## O que está conectado
+O Firestore que foi configurado posteriormente permanece com os registros existentes preservados, mas suas regras bloqueiam toda leitura e escrita feita pelo site. Não há integração de banco de dados no `index.html`.
 
-- O formulário envia nome, telefone e informações do imóvel ao Cloud Firestore, na coleção privada `incomingLeads`.
-- Cada novo cadastro recebe um protocolo curto `CAP-XXXX-XXXX-XXXX`, salvo no campo `protocol`. O identificador técnico completo permanece como ID do documento.
-- As regras aceitam apenas novos cadastros válidos. Visitantes não podem consultar, alterar nem excluir cadastros.
-- Os cadastros podem ser vistos por Rogério no Console do Firebase, em **Firestore Database > Dados > incomingLeads**.
-- O acesso ao painel administrativo local foi desativado na versão pública. A vitrine existente continua no site, sem publicar automaticamente os novos cadastros.
-- O envio de arquivos está indisponível. O Firebase Storage para novos projetos exige plano com faturamento; não foi ativado.
-- O link do site não exige login: qualquer pessoa com o link poderá abri-lo ou repassá-lo. O site solicita que buscadores não o indexem, mas isso não impede o acesso pelo link.
-
-## Publicação e testes
-
-Com Node.js e Firebase CLI instalados:
+Para atualizar a hospedagem usando este arquivo original:
 
 ```sh
-npm ci
-npm run build
-npm run test:rules
-firebase deploy --only hosting,firestore:rules --project imobiliario-e62c6
+firebase deploy --only hosting --project imobiliario-e62c6
 ```
 
-O arquivo `index.html` da raiz é a versão pública. `npm run build` copia essa versão para `dist/`, sem alterar o visual. Não coloque documentos pessoais, arquivos privados ou cadastros em `dist/` ou no GitHub.
+O comando prepara a pasta `dist/` e atualiza os dois endereços. Não publique cadastros privados no GitHub ou na pasta `dist/`.

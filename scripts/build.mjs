@@ -1,16 +1,17 @@
-import { readFileSync, mkdirSync, writeFileSync, copyFileSync, readdirSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync, readdirSync, existsSync, unlinkSync } from 'node:fs';
 
 const output = new URL('../dist/', import.meta.url);
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-if (!html.includes("import('./firebase-leads-v2.js')") || !html.includes("$('#adminView').hidden=true")) {
-  throw new Error('A versão pública segura do site não foi encontrada.');
+if (html.includes('firebase-leads.js') || html.includes('firebase-leads-v2.js')) {
+  throw new Error('O site ainda faz referência ao banco de dados.');
 }
 mkdirSync(output, { recursive: true });
+for (const name of ['firebase-leads.js', 'firebase-leads-v2.js']) {
+  const file = new URL(name, output);
+  if (existsSync(file)) unlinkSync(file);
+}
 writeFileSync(new URL('index.html', output), html);
-copyFileSync(new URL('../firebase-leads.js', import.meta.url), new URL('firebase-leads.js', output));
-copyFileSync(new URL('../firebase-leads.js', import.meta.url), new URL('firebase-leads-v2.js', output));
 writeFileSync(new URL('robots.txt', output), 'User-agent: *\nDisallow: /\n');
-const allowed = new Set(['index.html', 'firebase-leads.js', 'firebase-leads-v2.js', 'robots.txt']);
-const extra = readdirSync(output).filter(name => !allowed.has(name));
+const extra = readdirSync(output).filter(name => !['index.html', 'robots.txt'].includes(name));
 if (extra.length) throw new Error(`Arquivos inesperados em dist/: ${extra.join(', ')}`);
-console.log(`Site preparado para hospedagem (${Buffer.byteLength(html)} bytes)`);
+console.log(`Site original preparado para hospedagem (${Buffer.byteLength(html)} bytes)`);
