@@ -156,6 +156,8 @@ try {
 
   // 8) Sair do painel.
   await admin.click('#logoutBtn');
+  await expectToast(admin, 'Você saiu');
+  await admin.locator('#publicView').waitFor({ state: 'visible' });
   await admin.goto(BASE + '#gestao');
   await admin.locator('#loginView').waitFor({ state: 'visible', timeout: 15000 });
   ok('depois de sair, o painel pede login de novo');
