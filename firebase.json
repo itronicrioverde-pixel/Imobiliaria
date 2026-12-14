@@ -5,9 +5,18 @@
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
-  "hosting": {
-    "public": "dist",
-    "ignore": ["**/.*", "**/node_modules/**"],
-    "predeploy": ["node scripts/build.mjs"]
-  }
+  "hosting": [
+    {
+      "target": "principal",
+      "public": "dist",
+      "ignore": ["**/.*", "**/node_modules/**"],
+      "predeploy": ["node scripts/build.mjs"]
+    },
+    {
+      "target": "antigo",
+      "public": "dist",
+      "ignore": ["**/.*", "**/node_modules/**"],
+      "predeploy": ["node scripts/build.mjs"]
+    }
+  ]
 }

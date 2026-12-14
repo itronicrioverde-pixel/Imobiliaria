@@ -1,5 +1,18 @@
 {
   "projects": {
     "default": "imobiliario-e62c6"
-  }
+  },
+  "targets": {
+    "imobiliario-e62c6": {
+      "hosting": {
+        "principal": [
+          "captacaoimobi"
+        ],
+        "antigo": [
+          "imobiliario-e62c6"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }

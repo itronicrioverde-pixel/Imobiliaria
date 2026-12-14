@@ -2,6 +2,8 @@
 
 Site imobiliário preparado para o projeto Firebase `imobiliario-e62c6` no plano gratuito.
 
+Endereço para compartilhar: https://captacaoimobi.web.app. O endereço anterior, https://imobiliario-e62c6.web.app, continua ativo. Os dois usam o mesmo projeto e recebem a mesma versão do site.
+
 ## O que está conectado
 
 - O formulário envia nome, telefone e informações do imóvel ao Cloud Firestore, na coleção privada `incomingLeads`.
