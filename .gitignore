@@ -68,3 +68,6 @@ dist/
 
 # dataconnect generated files
 .dataconnect
+
+# Testes
+test-results/

@@ -1,15 +1,31 @@
-# Imobiliaria
+# ApêHouse | Rogério Cabral — site imobiliário
 
-O `index.html` é o arquivo original enviado ao repositório no primeiro commit. A versão hospedada está em https://captacaoimobi.web.app e também em https://imobiliario-e62c6.web.app.
+Site: https://captacaoimobi.web.app (também em https://imobiliario-e62c6.web.app).
+Projeto Firebase: `imobiliario-e62c6` (plano gratuito).
 
-O formulário e o painel usam apenas o armazenamento local do navegador, como no arquivo original. Nenhum cadastro é enviado ao Firebase nem recebido por Rogério por meio do site. Os avisos de demonstração do arquivo original continuam visíveis.
+## Como funciona
+- **Visitantes** navegam, enviam cadastros (comprar / vender / investir) e veem a vitrine. Não precisam de login.
+- **Cadastros** vão para o Cloud Firestore, na pasta privada `incomingLeads`. Só o admin logado lê.
+- **Painel do corretor**: rodapé > "Área do corretor" (ou `/#gestao`). Usuário `admin` + senha
+  (a conta é `admin@captacaoimobi.web.app` no Firebase Authentication).
+- **Vitrine pública** (`publicListings`): só tipo, bairro, cidade, preço, características, fotos e vídeos.
+  As regras do banco **recusam** nome, telefone, endereço e qualquer campo fora dessa lista.
+- **Fotos** ficam como documentos na pasta `photos` (o plano gratuito não tem Storage). Visitante só lê as públicas.
+- Oportunidades (`offers`), materiais dos empreendimentos (`materials`) e capa/visibilidade (`config/site`) também ficam no banco.
 
-O Firestore que foi configurado posteriormente permanece com os registros existentes preservados, mas suas regras bloqueiam toda leitura e escrita feita pelo site. Não há integração de banco de dados no `index.html`.
+## Estrutura
+- `index.html` — página; `css/site.css` — visual; `img/` — imagens.
+- `js/site.js` — site e painel; `js/capa.js` — carrossel da fachada; `js/db.js` — banco e login.
+- `firestore.rules` — regras de segurança do banco.
+- `scripts/test-rules.mjs` e `scripts/test-site.mjs` — testes automáticos.
 
-Para atualizar a hospedagem usando este arquivo original:
+## Publicação
+Cada `push` na `main` roda os testes no GitHub Actions e, se passarem, publica no Firebase
+(site + regras do banco). Precisa do segredo `FIREBASE_SERVICE_ACCOUNT` no GitHub.
 
-```sh
-firebase deploy --only hosting --project imobiliario-e62c6
-```
+Manual (com Node.js e Firebase CLI): `npm ci && npm run build && npm run deploy`.
 
-O comando prepara a pasta `dist/` e atualiza os dois endereços. Não publique cadastros privados no GitHub ou na pasta `dist/`.
+## Backup
+- Código anterior: branch `backup-antes-do-banco-2026-12-14`.
+- Cadastros: painel > "Dados e exportação" > "Baixar backup JSON".
+- Versões publicadas: Firebase Console > Hosting > histórico de versões (dá para voltar uma versão).

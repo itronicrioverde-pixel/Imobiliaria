@@ -1,0 +1,68 @@
+# Testa e publica o site automaticamente.
+# - Em qualquer branch: roda os testes de segurança do banco e o teste completo do site.
+# - Na branch main: se os testes passarem, publica no Firebase (site + regras do banco).
+# Precisa do segredo FIREBASE_SERVICE_ACCOUNT (chave da conta de serviço do Firebase) no GitHub.
+name: Testar e publicar
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: publicar-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Montar o site
+        run: npm run build
+      - name: Testar regras de segurança do banco
+        run: npm run test:rules
+      - name: Testar o site completo (cadastro, login, publicação)
+        run: npm run test:site
+      - name: Guardar prints do teste
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prints-do-teste
+          path: test-results/
+          if-no-files-found: ignore
+
+  publicar:
+    needs: testar
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Publicar no Firebase (site e regras do banco)
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::Falta a chave do Firebase. Cadastre o segredo FIREBASE_SERVICE_ACCOUNT em Settings > Secrets and variables > Actions e rode de novo."
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/chave-firebase.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/chave-firebase.json"
+          npx firebase deploy --only hosting,firestore:rules --project imobiliario-e62c6 --non-interactive --force
+          rm -f "$RUNNER_TEMP/chave-firebase.json"

@@ -1,0 +1,19 @@
+{
+  "name": "imobiliaria",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Site ApêHouse | Rogério Cabral com cadastros no Cloud Firestore e painel com login",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-imobiliaria \"node scripts/test-rules.mjs\"",
+    "deploy": "firebase deploy --only hosting,firestore:rules --project imobiliario-e62c6",
+    "test:site": "firebase emulators:exec --only firestore,auth --project demo-imobiliaria \"node scripts/test-site.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.5.0",
+    "firebase-tools": "15.39.0",
+    "playwright": "1.66.0"
+  }
+}

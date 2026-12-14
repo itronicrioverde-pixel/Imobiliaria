@@ -1,0 +1,290 @@
+// Ligação do site com o banco (Cloud Firestore) e o login do painel (Firebase Authentication).
+// Visitantes só conseguem ENVIAR cadastros e LER a vitrine pública.
+// Os dados pessoais dos clientes (pasta incomingLeads) só podem ser lidos pelo usuário admin.
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js';
+import {
+  getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
+  collection, query, where, serverTimestamp,
+} from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js';
+import {
+  getAuth, connectAuthEmulator, signInWithEmailAndPassword, signOut, onAuthStateChanged,
+} from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js';
+
+// Testes locais: abra com ?emulador em 127.0.0.1 para usar os emuladores do Firebase.
+const EMULATOR = ['127.0.0.1', 'localhost'].includes(location.hostname)
+  && new URLSearchParams(location.search).has('emulador');
+
+const app = initializeApp({
+  apiKey: 'AIzaSyANWVbK9NJOfEM_qwNYU5xT3wQG--ryyU8',
+  authDomain: 'imobiliario-e62c6.firebaseapp.com',
+  projectId: EMULATOR ? 'demo-imobiliaria' : 'imobiliario-e62c6',
+  appId: '1:788466586624:web:311afd2fd8372ef4bf34e5',
+});
+const db = getFirestore(app);
+const auth = getAuth(app);
+if (EMULATOR) {
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+}
+
+// O usuário "admin" do painel. O mesmo e-mail está nas regras do banco (firestore.rules).
+export const ADMIN_EMAIL = 'admin@captacaoimobi.web.app';
+
+/* ------------------------------ Login do painel ------------------------------ */
+
+function toEmail(user) {
+  const u = String(user || '').trim().toLowerCase();
+  if (u.includes('@')) return u;
+  return u === 'admin' ? ADMIN_EMAIL : `${u}@captacaoimobi.web.app`;
+}
+
+export async function login(user, password) {
+  try {
+    const cred = await signInWithEmailAndPassword(auth, toEmail(user), String(password || ''));
+    if (cred.user.email !== ADMIN_EMAIL) {
+      await signOut(auth);
+      throw Object.assign(new Error('Este usuário não tem acesso ao painel.'), { friendly: true });
+    }
+    return cred.user;
+  } catch (error) {
+    if (error.friendly) throw error;
+    const code = String(error.code || '');
+    if (code.includes('too-many-requests')) throw new Error('Muitas tentativas. Espere alguns minutos e tente de novo.');
+    if (code.includes('network')) throw new Error('Sem conexão. Confira a internet e tente de novo.');
+    if (code.includes('operation-not-allowed') || code.includes('configuration-not-found')) {
+      throw new Error('O login por senha ainda não foi ativado no Firebase (Authentication > Email/Senha).');
+    }
+    throw new Error('Usuário ou senha incorretos.');
+  }
+}
+
+export const logout = () => signOut(auth);
+
+export function watchAdmin(callback) {
+  return onAuthStateChanged(auth, user => callback(!!user && user.email === ADMIN_EMAIL));
+}
+
+/* --------------------------- Cadastro do formulário --------------------------- */
+
+const detailFields = [
+  'type', 'segment', 'city', 'district', 'development', 'cep', 'address',
+  'block', 'lot', 'rooms', 'suites', 'bathrooms', 'livingRooms', 'kitchens',
+  'laundries', 'parking', 'floor', 'occupancy', 'furnished', 'condition',
+  'builder', 'area', 'landArea', 'features', 'financial', 'value', 'balance',
+  'installment', 'remaining', 'creditor', 'arrears', 'balanceDate', 'transfer',
+  'correction', 'condoFee', 'iptu', 'docs', 'permuta', 'entry', 'payment',
+  'objective', 'notes', 'relationship',
+];
+
+export async function sendLead(form) {
+  const name = String(form.name || '').trim();
+  const phone = String(form.phone || '').trim();
+  const goal = String(form.goal || '');
+  if (name.length < 2 || name.length > 120 || !/^[\d\s()+-]{10,22}$/.test(phone)
+    || phone.replace(/\D/g, '').length < 10 || !['comprar', 'vender', 'investir'].includes(goal)
+    || form.consent !== true) {
+    throw Object.assign(new Error('Confira nome, telefone e a autorização de contato.'), { friendly: true });
+  }
+  const details = {};
+  for (const field of detailFields) {
+    const value = form[field];
+    if (value === undefined || value === null || value === '') continue;
+    details[field] = String(value).slice(0, field === 'notes' || field === 'features' ? 2000 : 200);
+  }
+  details.publicConsent = form.publicConsent === true;
+  const detailsJson = JSON.stringify(details);
+  if (new TextEncoder().encode(detailsJson).length > 16000) {
+    throw Object.assign(new Error('O cadastro ficou grande demais. Diminua as observações e tente de novo.'), { friendly: true });
+  }
+  const leadId = crypto.randomUUID();
+  await setDoc(doc(db, 'incomingLeads', leadId), {
+    name, phone, goal, detailsJson, consent: true, source: 'site-v51', createdAt: serverTimestamp(),
+  });
+  return leadId;
+}
+
+/* ------------------------- Cadastros (somente o admin) ------------------------- */
+
+function leadFromDoc(snap) {
+  const x = snap.data();
+  let base = {};
+  if (x.record && typeof x.record === 'object') base = { ...x.record };
+  else {
+    try { base = JSON.parse(x.detailsJson || '{}') || {}; } catch { base = {}; }
+  }
+  const created = x.createdAt?.toDate?.()?.toISOString?.() || base.created || '';
+  return {
+    status: 'Nova captação', temperature: 'Não classificado', segment: 'A definir', city: 'Rio Verde',
+    history: [], nextDate: '', nextAction: '', commission: '',
+    origin: String(x.source || '').startsWith('site') ? 'Site' : 'Cadastro manual',
+    ...base,
+    id: snap.id, name: x.name ?? base.name ?? '', phone: x.phone ?? base.phone ?? '', goal: x.goal ?? base.goal, created,
+  };
+}
+
+export async function loadLeads() {
+  const snap = await getDocs(collection(db, 'incomingLeads'));
+  return snap.docs.map(leadFromDoc).sort((a, b) => String(b.created).localeCompare(String(a.created)));
+}
+
+const NOT_IN_RECORD = new Set(['id', 'created', 'publicPhotos', 'publicPhoto', 'photos', 'attachments', '_autoAddress']);
+const clean = v => JSON.parse(JSON.stringify(v ?? null));
+
+export async function saveLead(r) {
+  const record = {};
+  for (const [k, v] of Object.entries(r)) if (!NOT_IN_RECORD.has(k) && v !== undefined) record[k] = v;
+  await updateDoc(doc(db, 'incomingLeads', r.id), {
+    name: String(r.name || ''), phone: String(r.phone || ''), goal: r.goal || 'vender',
+    record: clean(record), updatedAt: serverTimestamp(),
+  });
+}
+
+export async function deleteLead(id) {
+  await deleteDoc(doc(db, 'publicListings', id));
+  await deletePhotos('listing:' + id);
+  await deleteDoc(doc(db, 'incomingLeads', id));
+}
+
+/* ----------------------------------- Fotos ----------------------------------- */
+// Cada foto é um documento da pasta "photos" (o plano gratuito não tem Storage).
+// Visitantes só leem fotos marcadas como públicas.
+
+async function photoDocs(owner, onlyPublic) {
+  const filters = [where('owner', '==', owner)];
+  if (onlyPublic) filters.push(where('public', '==', true));
+  const snap = await getDocs(query(collection(db, 'photos'), ...filters));
+  return snap.docs.sort((a, b) => (a.data().order ?? 0) - (b.data().order ?? 0));
+}
+
+export async function getPhotos(owner, onlyPublic = true) {
+  return (await photoDocs(owner, onlyPublic)).map(d => d.data().src).filter(Boolean);
+}
+
+export async function replacePhotos(owner, photos, isPublic) {
+  const old = await photoDocs(owner, false);
+  const same = old.length === photos.length && old.every((d, i) => d.data().src === photos[i]);
+  if (same) {
+    for (const d of old) if (d.data().public !== !!isPublic) await updateDoc(d.ref, { public: !!isPublic });
+    return;
+  }
+  for (let i = 0; i < photos.length; i++) {
+    const existing = old.find(d => d.data().src === photos[i]);
+    if (existing) {
+      await updateDoc(existing.ref, { order: i, public: !!isPublic });
+    } else {
+      await setDoc(doc(collection(db, 'photos')), { owner, order: i, src: photos[i], public: !!isPublic, createdAt: serverTimestamp() });
+    }
+  }
+  for (const d of old) if (!photos.includes(d.data().src)) await deleteDoc(d.ref);
+}
+
+async function deletePhotos(owner) {
+  for (const d of await photoDocs(owner, false)) await deleteDoc(d.ref);
+}
+
+/* ----------------------- Vitrine: imóveis captados ----------------------- */
+// Só estes campos vão para a vitrine. Nome, telefone, endereço, CEP, saldo devedor,
+// credor, documentos e observações nunca saem da pasta privada.
+const PUBLIC_FIELDS = [
+  'type', 'publicCategory', 'district', 'city', 'value', 'financial', 'rooms', 'suites',
+  'bathrooms', 'livingRooms', 'kitchens', 'laundries', 'parking', 'landArea', 'area',
+  'permuta', 'publicTitle', 'publicDescription',
+];
+
+const safeVideos = list => (Array.isArray(list) ? list : [])
+  .filter(v => v && v.kind !== 'local' && typeof v.url === 'string')
+  .map(v => ({ id: String(v.id), title: String(v.title || 'Vídeo').slice(0, 100), kind: String(v.kind), url: v.url }));
+
+export async function syncListing(r, photos, publish) {
+  const owner = 'listing:' + r.id;
+  await replacePhotos(owner, photos, publish);
+  if (!publish) {
+    await deleteDoc(doc(db, 'publicListings', r.id));
+    return;
+  }
+  const data = {};
+  for (const k of PUBLIC_FIELDS) {
+    const v = r[k];
+    if (v === undefined || v === null || v === '') continue;
+    data[k] = String(v).slice(0, k === 'publicDescription' ? 2000 : 200);
+  }
+  data.featured = r.featured === true;
+  data.cover = photos[0] || '';
+  data.photoCount = photos.length;
+  data.publicVideos = safeVideos(r.publicVideos);
+  data.updatedAt = serverTimestamp();
+  await setDoc(doc(db, 'publicListings', r.id), data);
+}
+
+/* ------------------------- Oportunidades manuais ------------------------- */
+
+export async function loadOffers(all) {
+  const ref = all ? collection(db, 'offers') : query(collection(db, 'offers'), where('published', '==', true));
+  const snap = await getDocs(ref);
+  return snap.docs.map(d => ({ ...d.data(), id: d.id, photo: d.data().cover || '' }))
+    .sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
+}
+
+export async function saveOffer(o, photos) {
+  await replacePhotos('offer:' + o.id, photos, o.published === true);
+  await setDoc(doc(db, 'offers', o.id), {
+    title: String(o.title || '').slice(0, 100), type: String(o.type || ''), district: String(o.district || '').slice(0, 120),
+    price: String(o.price || ''), condition: String(o.condition || '').slice(0, 140),
+    description: String(o.description || '').slice(0, 1500), published: o.published === true,
+    cover: photos[0] || '', photoCount: photos.length, publicVideos: safeVideos(o.publicVideos),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function deleteOffer(id) {
+  await deletePhotos('offer:' + id);
+  await deleteDoc(doc(db, 'offers', id));
+}
+
+/* ------------------ Configuração do site, materiais e fachada ------------------ */
+
+export async function saveConfig(patch) {
+  await setDoc(doc(db, 'config', 'site'), clean(patch), { merge: true });
+}
+
+export async function addMaterial(m) {
+  const { id, ...rest } = m;
+  await setDoc(doc(db, 'materials', id), { ...clean(rest), createdAt: serverTimestamp() });
+}
+
+export const removeMaterial = id => deleteDoc(doc(db, 'materials', id));
+
+export async function saveFacades(items, cover) {
+  const old = await photoDocs('facade', false);
+  for (let i = 0; i < items.length; i++) {
+    const p = items[i];
+    const existing = old.find(d => d.id === p.id);
+    if (existing) {
+      if (existing.data().order !== i) await updateDoc(existing.ref, { order: i });
+    } else {
+      await setDoc(doc(db, 'photos', p.id), { owner: 'facade', order: i, name: String(p.name || 'Fachada').slice(0, 120), src: p.src, public: true, createdAt: serverTimestamp() });
+    }
+  }
+  for (const d of old) if (!items.some(p => p.id === d.id)) await deleteDoc(d.ref);
+  await saveConfig({ facades: { cover, saved: true } });
+}
+
+/* ------------------------------ Dados públicos ------------------------------ */
+
+export async function loadPublic() {
+  const safe = p => p.catch(error => { console.warn('Falha ao carregar parte da vitrine:', error); return null; });
+  const [listings, offers, config, materials, facades] = await Promise.all([
+    safe(getDocs(collection(db, 'publicListings'))),
+    safe(loadOffers(false)),
+    safe(getDoc(doc(db, 'config', 'site'))),
+    safe(getDocs(collection(db, 'materials'))),
+    safe(photoDocs('facade', true)),
+  ]);
+  return {
+    listings: listings ? listings.docs.map(d => ({ ...d.data(), id: d.id })) : [],
+    offers: offers || [],
+    config: config?.exists() ? config.data() : {},
+    materials: materials ? materials.docs.map(d => ({ ...d.data(), id: d.id })) : [],
+    facades: facades ? facades.map(d => ({ id: d.id, name: d.data().name || 'Fachada', src: d.data().src })) : [],
+  };
+}

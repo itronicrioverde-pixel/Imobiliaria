@@ -3,19 +3,31 @@
     "database": "(default)",
     "rules": "firestore.rules"
   },
+  "emulators": {
+    "firestore": { "host": "127.0.0.1", "port": 8080 },
+    "auth": { "host": "127.0.0.1", "port": 9099 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  },
   "hosting": [
     {
       "target": "principal",
       "public": "dist",
       "ignore": ["**/.*", "**/node_modules/**"],
-      "headers": [{"source": "**", "headers": [{"key": "Cache-Control", "value": "no-cache, max-age=0, must-revalidate"}]}],
+      "headers": [
+        { "source": "**", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+        { "source": "/img/**", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] }
+      ],
       "predeploy": ["node scripts/build.mjs"]
     },
     {
       "target": "antigo",
       "public": "dist",
       "ignore": ["**/.*", "**/node_modules/**"],
-      "headers": [{"source": "**", "headers": [{"key": "Cache-Control", "value": "no-cache, max-age=0, must-revalidate"}]}],
+      "headers": [
+        { "source": "**", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+        { "source": "/img/**", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] }
+      ],
       "predeploy": ["node scripts/build.mjs"]
     }
   ]

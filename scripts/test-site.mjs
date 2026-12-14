@@ -1,0 +1,168 @@
+// Teste completo do site num navegador, usando os emuladores do Firebase (npm run test:site).
+// Simula: visitante cadastra imóvel -> admin entra com senha, coloca foto e publica ->
+// visitante vê o imóvel SEM nome/telefone; oportunidades; fachada; sair do painel.
+import { createServer } from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { extname } from 'node:path';
+import { chromium } from 'playwright';
+
+const ROOT = new URL('../', import.meta.url);
+const DIST = new URL('../dist/', import.meta.url);
+const OUT = new URL('../test-results/', import.meta.url);
+const ADMIN = 'admin@captacaoimobi.web.app';
+const SENHA = 'SenhaDeTeste-2026';
+const PHOTO = new URL('img/og-capa.jpg', ROOT).pathname;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.txt': 'text/plain' };
+
+await mkdir(OUT, { recursive: true });
+const server = createServer(async (req, res) => {
+  const path = new URL(req.url, 'http://x').pathname.replace(/^\/$/, '/index.html');
+  try {
+    const body = await readFile(new URL('.' + decodeURIComponent(path), DIST));
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'application/octet-stream' });
+    res.end(body);
+  } catch { res.writeHead(404); res.end(); }
+}).listen(8780, '127.0.0.1');
+const BASE = 'http://127.0.0.1:8780/?emulador';
+
+// Usuário admin no emulador de login.
+const signUp = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=teste', {
+  method: 'POST', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ email: ADMIN, password: SENHA, returnSecureToken: true }),
+});
+if (!signUp.ok) throw new Error('Não criou o admin no emulador: ' + await signUp.text());
+
+const browser = await chromium.launch();
+const errors = [];
+async function newPage(viewport = { width: 1280, height: 900 }) {
+  const ctx = await browser.newContext({ viewport });
+  // O SDK do Firebase vem da mesma versão instalada pelo npm (igual ao gstatic).
+  await ctx.route(/https:\/\/www\.gstatic\.com\/firebasejs\/[^/]+\/([^/?]+)/, async route => {
+    const name = route.request().url().split('/').pop();
+    route.fulfill({ body: await readFile(new URL('node_modules/firebase/' + name, ROOT)), contentType: 'text/javascript' });
+  });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => errors.push('Erro de script: ' + e.message));
+  return page;
+}
+let passo = 0;
+const ok = msg => console.log(`  ✓ ${++passo}. ${msg}`);
+const shot = (page, name) => page.screenshot({ path: new URL(name + '.png', OUT).pathname, fullPage: false });
+const expectToast = async (page, text) => page.locator('#toast', { hasText: text }).waitFor({ timeout: 20000 });
+
+try {
+  // 1) Visitante cadastra imóvel para vender.
+  const visitor = await newPage({ width: 390, height: 844 });
+  await visitor.goto(BASE + '#inicio');
+  await visitor.click('#inicio [data-flow="vender"]');
+  const f = '#wizardForm ';
+  await visitor.selectOption(f + '[name=type]', 'Casa');
+  await visitor.fill(f + '[name=district]', 'Jardim Europa');
+  await visitor.fill(f + '[name=rooms]', '3');
+  await visitor.selectOption(f + '[name=occupancy]', 'Desocupado');
+  await visitor.selectOption(f + '[name=furnished]', 'Sem mobília');
+  await visitor.selectOption(f + '[name=financial]', 'Quitado');
+  await visitor.fill(f + '[name=value]', '650000');
+  await visitor.fill(f + '[name=name]', 'Fulano Proprietario Teste');
+  await visitor.fill(f + '[name=phone]', '(64) 98888-7777');
+  await visitor.selectOption(f + '[name=relationship]', 'Proprietário');
+  await visitor.check(f + '[name=consent]');
+  await visitor.check(f + '[name=publicConsent]');
+  await visitor.click('#continueStep');
+  await visitor.locator('#wizard', { hasText: 'CADASTRO ENVIADO' }).waitFor({ timeout: 20000 });
+  await shot(visitor, '01-visitante-cadastro-enviado');
+  ok('visitante enviou o cadastro "Quero vender"');
+
+  // 2) Antes da aprovação, o imóvel não aparece na vitrine.
+  await visitor.goto(BASE + '#imoveis');
+  await visitor.reload();
+  await visitor.waitForTimeout(2500);
+  if (await visitor.locator('#allGrid .capture-listing').count()) throw new Error('Imóvel apareceu antes da aprovação.');
+  ok('imóvel ainda não aparece no portfólio (aguarda aprovação)');
+
+  // 3) Admin: senha errada é recusada; senha certa entra.
+  const admin = await newPage();
+  await admin.goto(BASE + '#gestao');
+  await admin.locator('#loginView').waitFor();
+  if (await admin.locator('#adminView').isVisible()) throw new Error('Painel aberto sem login.');
+  await admin.fill('#loginPass', 'errada123');
+  await admin.click('#loginForm [type=submit]');
+  await admin.locator('#loginError', { hasText: 'incorretos' }).waitFor({ timeout: 15000 });
+  ok('senha errada é recusada e o painel não abre');
+  await admin.fill('#loginUser', 'admin');
+  await admin.fill('#loginPass', SENHA);
+  await admin.click('#loginForm [type=submit]');
+  await admin.locator('#adminView').waitFor({ state: 'visible', timeout: 20000 });
+  await admin.click('[data-view="all"]');
+  await admin.locator('#adminContent', { hasText: 'Fulano Proprietario Teste' }).waitFor({ timeout: 20000 });
+  await shot(admin, '02-admin-cadastros');
+  ok('admin entrou com usuário "admin" e senha e viu o cadastro do cliente');
+
+  // 4) Admin abre a ficha, coloca foto e publica.
+  await admin.click('#adminContent [data-detail]');
+  await admin.locator('#detailForm').waitFor();
+  await admin.setInputFiles('#detailForm [data-gallery-upload]', PHOTO);
+  await admin.locator('#detailForm [data-gallery-count]', { hasText: '1 / 10' }).waitFor({ timeout: 20000 });
+  await admin.check('#detailForm [name=listingPublished]');
+  await admin.check('#detailForm [name=featured]');
+  await admin.click('#detailForm [type=submit]');
+  await expectToast(admin, 'Alterações salvas');
+  ok('admin colocou foto, publicou e destacou em Oportunidades');
+
+  // 5) Visitante (outro navegador) vê o imóvel sem dados pessoais.
+  const visitor2 = await newPage({ width: 390, height: 844 });
+  await visitor2.goto(BASE + '#imoveis');
+  await visitor2.locator('#allGrid .capture-listing').first().waitFor({ timeout: 20000 });
+  const card = await visitor2.locator('#allGrid').innerText();
+  if (!card.includes('Jardim Europa')) throw new Error('Card sem o bairro.');
+  const pageText = await visitor2.locator('body').innerText();
+  for (const secret of ['Fulano', '98888', '7777']) if (pageText.includes(secret)) throw new Error('Dado pessoal apareceu na página: ' + secret);
+  await shot(visitor2, '03-visitante-portfolio');
+  await visitor2.click('#allGrid [data-listing-gallery]');
+  const img = visitor2.locator('#listingGalleryImage');
+  await img.waitFor({ timeout: 20000 });
+  if (!(await img.getAttribute('src')).startsWith('data:image/jpeg')) throw new Error('Foto não carregou.');
+  await shot(visitor2, '04-visitante-detalhes');
+  ok('visitante vê o imóvel com foto, sem nome e sem telefone do dono');
+  await visitor2.keyboard.press('Escape');
+  await visitor2.goto(BASE + '#oportunidades');
+  await visitor2.locator('#oppGrid .capture-listing').first().waitFor({ timeout: 20000 });
+  ok('imóvel destacado aparece em Oportunidades');
+
+  // 6) Oportunidade cadastrada no painel.
+  await admin.click('[data-view="offers"]');
+  await admin.locator('#offerForm').waitFor();
+  await admin.fill('#offerForm [name=title]', 'Lote de teste no Green Park');
+  await admin.setInputFiles('#offerForm [data-gallery-upload]', PHOTO);
+  await admin.locator('#offerForm [data-gallery-count]', { hasText: '1 / 10' }).waitFor({ timeout: 20000 });
+  await admin.check('#offerForm [name=published]');
+  await admin.click('#offerForm [type=submit]');
+  await expectToast(admin, 'Oportunidade salva');
+  await visitor2.goto(BASE + '#oportunidades');
+  await visitor2.reload();
+  await visitor2.locator('#oppGrid', { hasText: 'Lote de teste no Green Park' }).waitFor({ timeout: 20000 });
+  ok('oportunidade criada no painel aparece para o visitante');
+
+  // 7) Fachada: nova foto vai para o carrossel de todos.
+  await admin.click('[data-view="facades"]');
+  await admin.setInputFiles('#facadeUpload', PHOTO);
+  await admin.locator('#facadeCount', { hasText: '3 / 10' }).waitFor({ timeout: 20000 });
+  await admin.click('#facadeSave');
+  await expectToast(admin, 'Capa e galeria salvas');
+  await visitor2.goto(BASE + '#inicio');
+  await visitor2.reload();
+  await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 3, null, { timeout: 20000 });
+  ok('foto nova da fachada aparece no carrossel para o visitante');
+
+  // 8) Sair do painel.
+  await admin.click('#logoutBtn');
+  await admin.goto(BASE + '#gestao');
+  await admin.locator('#loginView').waitFor({ state: 'visible', timeout: 15000 });
+  ok('depois de sair, o painel pede login de novo');
+
+  if (errors.length) throw new Error('Erros de script no navegador:\n' + errors.join('\n'));
+  console.log(`\nTeste do site: ${passo} passos OK.`);
+} finally {
+  await browser.close();
+  server.close();
+}

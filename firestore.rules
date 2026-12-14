@@ -1,8 +1,82 @@
 rules_version = '2';
 
-// Banco preservado para eventual recuperacao, sem acesso pelo site.
+// Regras de segurança do banco do site ApêHouse | Rogério.
+// - Visitantes: só ENVIAM cadastros (sem conseguir ler nada depois) e LEEM a vitrine pública.
+// - Admin (login "admin" = admin@captacaoimobi.web.app, com senha): lê e edita tudo.
+// - Dados pessoais (nome, telefone, endereço, saldo devedor...) ficam só em incomingLeads.
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'admin@captacaoimobi.web.app'
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    function validLead(data) {
+      return data.keys().hasAll([
+          'name', 'phone', 'goal', 'detailsJson', 'consent', 'source', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'phone', 'goal', 'detailsJson', 'consent', 'source', 'createdAt'
+        ])
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 120
+        && data.phone is string
+        && data.phone.size() >= 10
+        && data.phone.size() <= 22
+        && data.goal in ['comprar', 'vender', 'investir']
+        && data.detailsJson is string
+        && data.detailsJson.size() <= 16000
+        && data.consent == true
+        && data.source in ['site-v50', 'site-v51']
+        && data.createdAt == request.time;
+    }
+
+    // Cadastros dos clientes: privados.
+    match /incomingLeads/{leadId} {
+      allow create: if leadId.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+        && validLead(request.resource.data);
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Vitrine dos imóveis captados: só campos sem dados pessoais.
+    match /publicListings/{listingId} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'type', 'publicCategory', 'district', 'city', 'value', 'financial', 'rooms', 'suites',
+          'bathrooms', 'livingRooms', 'kitchens', 'laundries', 'parking', 'landArea', 'area',
+          'permuta', 'publicTitle', 'publicDescription', 'featured', 'cover', 'photoCount',
+          'publicVideos', 'updatedAt'
+        ]);
+      allow delete: if isAdmin();
+    }
+
+    // Oportunidades cadastradas no painel: rascunhos só o admin vê.
+    match /offers/{offerId} {
+      allow read: if isAdmin() || resource.data.published == true;
+      allow write: if isAdmin();
+    }
+
+    // Fotos (imóveis, oportunidades e fachada): visitante só vê as públicas.
+    match /photos/{photoId} {
+      allow read: if isAdmin() || resource.data.public == true;
+      allow write: if isAdmin();
+    }
+
+    // Materiais dos empreendimentos e configurações da vitrine: públicos para leitura.
+    match /materials/{materialId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /config/{configId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Todo o resto fica fechado.
     match /{document=**} {
       allow read, write: if false;
     }
