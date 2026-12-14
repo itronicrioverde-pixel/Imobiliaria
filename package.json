@@ -1,0 +1,26 @@
+{
+  "name": "imobiliaria",
+  "version": "1.0.0",
+  "description": "",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test:rules": "firebase emulators:exec --only firestore \"node scripts/test-rules.mjs\" --project demo-imobiliaria"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/itronicrioverde-pixel/Imobiliaria.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/itronicrioverde-pixel/Imobiliaria/issues"
+  },
+  "homepage": "https://github.com/itronicrioverde-pixel/Imobiliaria#readme",
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.5.0"
+  }
+}

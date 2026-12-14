@@ -1,0 +1,38 @@
+rules_version = '2';
+
+// incomingLeads: nome, telefone, objetivo e detalhes enviados pelo formulário.
+// Nenhum visitante pode consultar, alterar ou excluir cadastros.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function validLead(data) {
+      return data.keys().hasAll([
+          'name', 'phone', 'goal', 'detailsJson', 'consent', 'source', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'phone', 'goal', 'detailsJson', 'consent', 'source', 'createdAt'
+        ])
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 120
+        && data.phone is string
+        && data.phone.size() >= 10
+        && data.phone.size() <= 22
+        && data.goal in ['comprar', 'vender', 'investir']
+        && data.detailsJson is string
+        && data.detailsJson.size() <= 16000
+        && data.consent == true
+        && data.source == 'site-v50'
+        && data.createdAt == request.time;
+    }
+
+    match /incomingLeads/{leadId} {
+      allow create: if leadId.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+        && validLead(request.resource.data);
+      allow get, list, update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
