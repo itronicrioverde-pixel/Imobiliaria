@@ -183,12 +183,14 @@ async function deletePhotos(owner) {
 }
 
 /* ----------------------- Vitrine: imóveis captados ----------------------- */
-// Só estes campos vão para a vitrine. Nome, telefone, endereço, CEP, saldo devedor,
+// Só estes campos vão para a vitrine (inclui nome do condomínio, valor do condomínio, IPTU,
+// mobília e estado de conservação). Nome, telefone, endereço, CEP, quadra/lote, saldo devedor,
 // credor, documentos e observações nunca saem da pasta privada.
 const PUBLIC_FIELDS = [
   'type', 'publicCategory', 'district', 'city', 'value', 'financial', 'rooms', 'suites',
   'bathrooms', 'livingRooms', 'kitchens', 'laundries', 'parking', 'landArea', 'area',
   'permuta', 'publicTitle', 'publicDescription',
+  'development', 'condoFee', 'iptu', 'furnished', 'condition',
 ];
 
 const safeVideos = list => (Array.isArray(list) ? list : [])

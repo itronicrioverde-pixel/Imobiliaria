@@ -59,10 +59,14 @@ try {
   await visitor.selectOption(f + '[name=type]', 'Casa');
   await visitor.fill(f + '[name=district]', 'Jardim Europa');
   await visitor.fill(f + '[name=rooms]', '3');
+  await visitor.fill(f + '[name=development]', 'Residencial Teste Vitrine');
+  await visitor.fill(f + '[name=landArea]', '360');
   await visitor.selectOption(f + '[name=occupancy]', 'Desocupado');
   await visitor.selectOption(f + '[name=furnished]', 'Sem mobília');
   await visitor.selectOption(f + '[name=financial]', 'Quitado');
   await visitor.fill(f + '[name=value]', '650000');
+  await visitor.fill(f + '[name=condoFee]', '450');
+  await visitor.fill(f + '[name=iptu]', '1200');
   await visitor.fill(f + '[name=name]', 'Fulano Proprietario Teste');
   await visitor.fill(f + '[name=phone]', '(64) 98888-7777');
   await visitor.selectOption(f + '[name=relationship]', 'Proprietário');
@@ -122,6 +126,8 @@ try {
   const img = visitor2.locator('#listingGalleryImage');
   await img.waitFor({ timeout: 20000 });
   if (!(await img.getAttribute('src')).startsWith('data:image/jpeg')) throw new Error('Foto não carregou.');
+  const facts = await visitor2.locator('#listingGalleryContent').innerText();
+  for (const t of ['Residencial Teste Vitrine', '360 m²', 'Sem mobília', 'Condomínio R$', 'IPTU R$']) if (!facts.includes(t)) throw new Error('Faltou na vitrine: ' + t);
   await shot(visitor2, '04-visitante-detalhes');
   ok('visitante vê o imóvel com foto, sem nome e sem telefone do dono');
   await visitor2.keyboard.press('Escape');

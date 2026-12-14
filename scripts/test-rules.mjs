@@ -41,9 +41,11 @@ try {
   await check('admin edita cadastro', assertSucceeds(updateDoc(doc(admin, 'incomingLeads', leadId), { record: { status: 'Em atendimento' } })));
 
   console.log('Vitrine pública:');
-  const listing = { type: 'Casa', publicCategory: 'residencial', district: 'Jardim Europa', city: 'Rio Verde', value: '500000', featured: false, cover: '', photoCount: 0, publicVideos: [] };
+  const listing = { type: 'Casa', publicCategory: 'residencial', district: 'Jardim Europa', city: 'Rio Verde', value: '500000', featured: false, cover: '', photoCount: 0, publicVideos: [], development: 'Residencial Teste', condoFee: '450', iptu: '1200', furnished: 'Semimobiliado', condition: 'Bom' };
   await check('visitante NÃO publica imóvel', assertFails(setDoc(doc(visitor, 'publicListings', leadId), listing)));
   await check('admin NÃO publica nome/telefone na vitrine', assertFails(setDoc(doc(admin, 'publicListings', leadId), { ...listing, name: 'Pessoa', phone: '64999999999' })));
+  await check('admin NÃO publica saldo devedor na vitrine', assertFails(setDoc(doc(admin, 'publicListings', leadId), { ...listing, balance: '100000' })));
+  await check('admin NÃO publica quadra/lote na vitrine', assertFails(setDoc(doc(admin, 'publicListings', leadId), { ...listing, block: '3', lot: '12' })));
   await check('admin NÃO publica endereço na vitrine', assertFails(setDoc(doc(admin, 'publicListings', leadId), { ...listing, address: 'Rua X' })));
   await check('admin publica imóvel sem dados pessoais', assertSucceeds(setDoc(doc(admin, 'publicListings', leadId), listing)));
   await check('visitante vê a vitrine', assertSucceeds(getDocs(collection(visitor, 'publicListings'))));

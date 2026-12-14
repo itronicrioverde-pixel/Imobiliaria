@@ -49,7 +49,7 @@ service cloud.firestore {
           'type', 'publicCategory', 'district', 'city', 'value', 'financial', 'rooms', 'suites',
           'bathrooms', 'livingRooms', 'kitchens', 'laundries', 'parking', 'landArea', 'area',
           'permuta', 'publicTitle', 'publicDescription', 'featured', 'cover', 'photoCount',
-          'publicVideos', 'updatedAt'
+          'publicVideos', 'updatedAt', 'development', 'condoFee', 'iptu', 'furnished', 'condition'
         ]);
       allow delete: if isAdmin();
     }
