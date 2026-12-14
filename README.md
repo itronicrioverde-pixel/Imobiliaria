@@ -7,6 +7,7 @@ Endereço para compartilhar: https://captacaoimobi.web.app. O endereço anterior
 ## O que está conectado
 
 - O formulário envia nome, telefone e informações do imóvel ao Cloud Firestore, na coleção privada `incomingLeads`.
+- Cada novo cadastro recebe um protocolo curto `CAP-XXXX-XXXX-XXXX`, salvo no campo `protocol`. O identificador técnico completo permanece como ID do documento.
 - As regras aceitam apenas novos cadastros válidos. Visitantes não podem consultar, alterar nem excluir cadastros.
 - Os cadastros podem ser vistos por Rogério no Console do Firebase, em **Firestore Database > Dados > incomingLeads**.
 - O acesso ao painel administrativo local foi desativado na versão pública. A vitrine existente continua no site, sem publicar automaticamente os novos cadastros.

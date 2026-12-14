@@ -12,7 +12,7 @@ try {
   const lead = doc(db, 'incomingLeads', '7dfb25e5-3fb3-49a4-8c2a-e82f07cb8c45');
   const valid = {
     name: 'Pessoa de teste', phone: '(64) 99999-9999', goal: 'comprar',
-    detailsJson: '{"city":"Rio Verde"}', consent: true,
+    detailsJson: '{"city":"Rio Verde"}', protocol: 'CAP-ABCD-EFGH-JKLM', consent: true,
     source: 'site-v50', createdAt: serverTimestamp(),
   };
   await assertSucceeds(setDoc(lead, valid));
@@ -22,6 +22,9 @@ try {
   await assertFails(deleteDoc(lead));
   await assertFails(setDoc(doc(db, 'incomingLeads', '1dfb25e5-3fb3-49a4-8c2a-e82f07cb8c45'), { ...valid, extra: 'proibido' }));
   await assertFails(setDoc(doc(db, 'incomingLeads', '2dfb25e5-3fb3-49a4-8c2a-e82f07cb8c45'), { ...valid, consent: false }));
+  await assertFails(setDoc(doc(db, 'incomingLeads', '4dfb25e5-3fb3-49a4-8c2a-e82f07cb8c45'), { ...valid, protocol: 'CAP-INVALIDO' }));
+  const { protocol: _protocol, ...legacy } = valid;
+  await assertSucceeds(setDoc(doc(db, 'incomingLeads', '5dfb25e5-3fb3-49a4-8c2a-e82f07cb8c45'), legacy));
   await assertFails(setDoc(doc(db, 'other', '3dfb25e5-3fb3-49a4-8c2a-e82f07cb8c45'), valid));
   console.log('Regras verificadas: envio válido aceito; leitura, alteração, exclusão e dados inválidos negados.');
 } finally {

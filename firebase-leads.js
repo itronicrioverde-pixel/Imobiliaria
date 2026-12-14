@@ -9,6 +9,12 @@ const app = initializeApp({
 });
 const db = getFirestore(app);
 
+function newProtocol() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const characters = Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => alphabet[byte & 31]).join('');
+  return `CAP-${characters.slice(0, 4)}-${characters.slice(4, 8)}-${characters.slice(8)}`;
+}
+
 const detailFields = [
   'type', 'segment', 'city', 'district', 'development', 'cep', 'address',
   'block', 'lot', 'rooms', 'suites', 'bathrooms', 'livingRooms', 'kitchens',
@@ -43,9 +49,10 @@ export async function sendLead(form) {
     throw new Error('O cadastro é grande demais. Reduza as observações e tente novamente.');
   }
   const leadId = crypto.randomUUID();
+  const protocol = newProtocol();
   await setDoc(doc(db, 'incomingLeads', leadId), {
-    name, phone, goal, detailsJson, consent: true, source: 'site-v50',
+    name, phone, goal, detailsJson, protocol, consent: true, source: 'site-v50',
     createdAt: serverTimestamp(),
   });
-  return leadId;
+  return protocol;
 }

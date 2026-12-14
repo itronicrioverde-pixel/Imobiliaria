@@ -9,7 +9,7 @@ service cloud.firestore {
           'name', 'phone', 'goal', 'detailsJson', 'consent', 'source', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'name', 'phone', 'goal', 'detailsJson', 'consent', 'source', 'createdAt'
+          'name', 'phone', 'goal', 'detailsJson', 'protocol', 'consent', 'source', 'createdAt'
         ])
         && data.name is string
         && data.name.size() >= 2
@@ -20,6 +20,9 @@ service cloud.firestore {
         && data.goal in ['comprar', 'vender', 'investir']
         && data.detailsJson is string
         && data.detailsJson.size() <= 16000
+        && (!data.keys().hasAny(['protocol'])
+          || (data.protocol is string
+            && data.protocol.matches('^CAP-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$')))
         && data.consent == true
         && data.source == 'site-v50'
         && data.createdAt == request.time;

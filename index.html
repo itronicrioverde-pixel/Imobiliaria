@@ -373,7 +373,7 @@ html{scroll-behavior:auto}
 <dialog id="listingGalleryDialog" aria-label="Detalhes do imóvel"><div id="listingGalleryContent"></div></dialog><dialog id="flowDialog" class="flow-dialog"><div id="wizard"></div></dialog><dialog id="detailDialog" class="detail-dialog"><div id="detail"></div></dialog><div id="toast" role="status" aria-live="polite" hidden></div>
 <script>
 'use strict';
-const loadLeadBackend=()=>import('./firebase-leads.js');
+const loadLeadBackend=()=>import('./firebase-leads-v2.js');
 const WA_PROFILE_URL='https://wa.me/5564996414594?s=p';
 function whatsappUrl(){return WA_PROFILE_URL;}
 function contactWhatsApp(){const a=document.createElement('a');a.href=whatsappUrl();a.target='_blank';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove();}
