@@ -1,7 +1,7 @@
 # Testa e publica o site automaticamente.
 # - Em qualquer branch: roda os testes de segurança do banco e o teste completo do site.
 # - Na branch main: se os testes passarem, publica no Firebase (site + regras do banco).
-# Precisa do segredo FIREBASE_SERVICE_ACCOUNT (chave da conta de serviço do Firebase) no GitHub.
+# O login no Google Cloud e feito sem chave (Workload Identity Federation, pool github).
 name: Testar e publicar
 
 on:
@@ -57,6 +57,9 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -64,15 +67,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Login no Google Cloud sem chave: o GitHub prova quem é (Workload Identity Federation).
+      - name: Entrar no Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: imobiliario-e62c6
+          workload_identity_provider: projects/788466586624/locations/global/workloadIdentityPools/github/providers/github
+          service_account: firebase-adminsdk-fbsvc@imobiliario-e62c6.iam.gserviceaccount.com
       - name: Publicar no Firebase (site e regras do banco)
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
-            echo "::error::Falta a chave do Firebase. Cadastre o segredo FIREBASE_SERVICE_ACCOUNT em Settings > Secrets and variables > Actions e rode de novo."
-            exit 1
-          fi
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/chave-firebase.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/chave-firebase.json"
-          npx firebase deploy --only hosting,firestore:rules --project imobiliario-e62c6 --non-interactive --force
-          rm -f "$RUNNER_TEMP/chave-firebase.json"
+        run: npx firebase deploy --only hosting,firestore:rules --project imobiliario-e62c6 --non-interactive --force
