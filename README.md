@@ -21,7 +21,7 @@ Projeto Firebase: `imobiliario-e62c6` (plano gratuito).
 
 ## Publicação
 Cada `push` na `main` roda os testes no GitHub Actions e, se passarem, publica no Firebase
-(site + regras do banco). Precisa do segredo `FIREBASE_SERVICE_ACCOUNT` no GitHub.
+(site + regras do banco). O login no Google Cloud é sem chave (Workload Identity Federation, pool `github`).
 
 Manual (com Node.js e Firebase CLI): `npm ci && npm run build && npm run deploy`.
 
