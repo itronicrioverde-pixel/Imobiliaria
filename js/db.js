@@ -67,7 +67,7 @@ export function watchAdmin(callback) {
 /* --------------------------- Cadastro do formulário --------------------------- */
 
 const detailFields = [
-  'type', 'segment', 'city', 'district', 'development', 'cep', 'address',
+  'type', 'segment', 'city', 'district', 'development', 'cep', 'address', 'number',
   'block', 'lot', 'rooms', 'suites', 'bathrooms', 'livingRooms', 'kitchens',
   'laundries', 'parking', 'floor', 'occupancy', 'furnished', 'condition',
   'builder', 'area', 'landArea', 'features', 'financial', 'value', 'balance',
@@ -257,9 +257,28 @@ const PUBLIC_FIELDS = [
   'type', 'publicCategory', 'district', 'city', 'value', 'financial', 'rooms', 'suites',
   'bathrooms', 'livingRooms', 'kitchens', 'laundries', 'parking', 'landArea', 'area',
   'permuta', 'publicTitle', 'publicDescription',
-  'development', 'condoFee', 'iptu', 'furnished', 'condition',
+  'development', 'condoFee', 'iptu', 'furnished', 'condition', 'builder', 'publicFeatures',
 ];
 
+// Dados do anúncio, nunca dados de contato, documentos ou observações privadas.
+function publicDetailFields(r){
+  const out={};
+  const add=(target,key,max=200)=>{const v=r[key];if(v!==undefined&&v!==null&&String(v).trim()!=='')out[target]=String(v).trim().slice(0,max);};
+  if(r.publicLocationConsent===true){
+    add('publicAddress','address');add('publicNumber','number',40);
+    const cep=String(r.cep||'').replace(/\D/g,'');if(cep.length===8)out.publicCep=cep.slice(0,5)+'-'+cep.slice(5);
+    add('publicBlock','block',40);add('publicLot','lot',40);
+  }
+  if(r.publicUnitConsent===true)add('publicUnit','floor',80);
+  if(r.publicTermsConsent===true&&['Ágio / cessão de direitos','Financiado / saldo devedor','Parcelado com construtora'].includes(r.financial)){
+    for(const [target,key] of [['publicBalance','balance'],['publicInstallment','installment'],['publicRemaining','remaining'],['publicInstallmentPaid','installmentPaid'],['publicInstallmentTotal','installmentTotal'],['publicBalloonAmount','balloonAmount'],['publicBalloonPaid','balloonPaid'],['publicBalloonTotal','balloonTotal']]){
+      const v=r[key];if(v!==''&&v!==null&&v!==undefined&&Number.isFinite(Number(v))&&Number(v)>=0)out[target]=String(Number(v));
+    }
+    if(/^\d{4}-\d{2}-\d{2}$/.test(String(r.balanceDate||'')))add('publicBalanceDate','balanceDate',10);
+    if(['Sim','Não','Em análise','Não sei'].includes(r.transfer))add('publicTransfer','transfer',20);
+  }
+  return out;
+}
 const safeVideos = list => (Array.isArray(list) ? list : [])
   .filter(v => v && v.kind !== 'local' && typeof v.url === 'string')
   .map(v => ({ id: String(v.id), title: String(v.title || 'Vídeo').slice(0, 100), kind: String(v.kind), url: v.url }));
@@ -280,8 +299,9 @@ export async function syncListing(r, photos, publish) {
   for (const k of PUBLIC_FIELDS) {
     const v = r[k];
     if (v === undefined || v === null || v === '') continue;
-    data[k] = String(v).slice(0, k === 'publicDescription' ? 2000 : 200);
+    data[k] = String(v).slice(0, ['publicDescription','publicFeatures'].includes(k) ? 2000 : 200);
   }
+  Object.assign(data, publicDetailFields(r));
   data.featured = r.featured === true;
   data.cover = photos[0] || '';
   data.photoCount = photos.length;
