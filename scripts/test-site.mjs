@@ -255,6 +255,29 @@ try {
   await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 3, null, { timeout: 20000 });
   ok('capa 4K persistiu após recarga e remoção preservou as outras fotos');
 
+  // 7d) Duplicar imóvel dentro da ficha, sem publicar ou copiar mídias.
+  await admin.click('[data-view="all"]');
+  await admin.locator('tr',{hasText:'Fulano Proprietario Teste'}).first().locator('[data-detail]').click();
+  await admin.locator('#duplicateLead').waitFor({timeout:20000});
+  await admin.click('#duplicateLead');
+  await expectToast(admin,'Cadastro duplicado como rascunho');
+  if(await admin.locator('#detailForm [name=name]').inputValue()!=='Fulano Proprietario Teste')throw Error('Nome não reaproveitado.');
+  if(await admin.locator('#detailForm [name=development]').inputValue()!=='Residencial Teste Vitrine')throw Error('Empreendimento não reaproveitado.');
+  if(await admin.locator('#detailForm [name=value]').inputValue()||await admin.locator('#detailForm [name=floor]').inputValue())throw Error('Dados específicos da unidade copiados.');
+  if(await admin.locator('#detailForm [name=listingPublished]').isChecked()||await admin.locator('#detailForm [name=featured]').isChecked())throw Error('Cópia publicada automaticamente.');
+  if(await admin.locator('#detailForm [data-gallery-list] img').count())throw Error('Fotos da unidade anterior copiadas.');
+  await admin.locator('#detailForm [name=floor]').fill('Apto 402');
+  await admin.locator('#detailForm [name=value]').fill('480000');
+  await admin.locator('#toast').waitFor({state:'hidden',timeout:10000});
+  await admin.click('#detailForm [type=submit]');
+  await expectToast(admin,'Alterações salvas');
+  await admin.locator('tr',{hasText:'Fulano Proprietario Teste'}).nth(1).waitFor({timeout:20000});
+  await visitor2.goto(BASE+'#oportunidades');
+  await visitor2.reload();
+  await visitor2.locator('#oppGrid [data-development-group="residencialtestevitrine"] .launch-card').nth(1).waitFor({timeout:20000});
+  if(await visitor2.locator('#oppGrid [data-development-group="residencialtestevitrine"] .launch-card').count()!==2)throw Error('Rascunho duplicado apareceu publicamente.');
+  ok('duplicação cria nova ficha privada, preserva proprietário e empreendimento e não copia fotos ou valores');
+
   // 8) Sair do painel.
   await admin.click('#logoutBtn');
   await expectToast(admin, 'Você saiu');
