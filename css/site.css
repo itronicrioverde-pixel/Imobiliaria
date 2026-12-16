@@ -355,3 +355,21 @@ html{scroll-behavior:auto}
 .login-card input{font-size:16px}
 .login-card .dark-action{width:100%;margin-top:4px}
 .login-card .subtle-btn{justify-self:center}
+
+/* Enquadramento de fotos de imóveis: sem modificar o arquivo salvo. */
+.photo-frame-thumbnail{height:128px;position:relative;overflow:hidden;background:#edf1ee;}
+.admin-gallery-card .photo-frame-thumbnail img{height:100%;width:100%;display:block;}
+.photo-frame-editor{padding:14px;margin:12px 0;border:1px solid #dbe3dd;border-radius:14px;background:#f8faf8;}
+.photo-frame-editor .panel-head{align-items:center;}
+.photo-frame-previews{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start;margin:12px 0;}
+.photo-frame-preview{position:relative;overflow:hidden;background:#e9eeeb;border-radius:10px;margin-top:5px;}
+.photo-frame-preview.vertical{aspect-ratio:4/5;}
+.photo-frame-preview.horizontal{aspect-ratio:4/3;}
+.photo-frame-preview img{width:100%;height:100%;display:block;position:absolute;inset:0;}
+.photo-frame-editor [data-frame-controls]:not([hidden]){display:grid;gap:8px;}
+.photo-frame-editor input[type=range]{width:100%;accent-color:#34765b;min-height:32px;}
+.photo-frame-editor .photo-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
+.listing-photo-btn{background:#e9eeeb;}
+.listing-photo-btn .photo-count{z-index:2;}
+.listing-gallery-thumbs img{object-fit:contain;background:#e9eeeb;}
+@media(max-width:600px){.photo-frame-preview.vertical{aspect-ratio:3/4;}}
