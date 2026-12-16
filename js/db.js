@@ -139,6 +139,21 @@ export async function saveLead(r) {
   });
 }
 
+// Cria uma unidade independente em uma única gravação, sem publicar ou copiar arquivos.
+export async function duplicateLead(source) {
+  await auth.authStateReady();
+  if(auth.currentUser?.email !== ADMIN_EMAIL || source.goal !== 'vender')throw Error('Apenas o ADMIN pode duplicar imóveis.');
+  const record={};
+  const shared=['name','phone','relationship','type','city','development','district','address','cep','number','builder','segment','email'];
+  for(const key of shared)if(source[key]!==undefined&&source[key]!==null)record[key]=String(source[key]).slice(0,200);
+  Object.assign(record,{goal:'vender',status:'Nova captação',temperature:'Não classificado',publicConsent:false,listingPublished:false,featured:false,publicCategory:String(source.publicCategory||''),commission:'',nextDate:'',nextAction:'',origin:'Cadastro duplicado pelo corretor',history:[{text:'Cadastro duplicado. Revise as informações específicas da nova unidade.',date:new Date().toISOString()}]});
+  const name=String(source.name||'').trim(),phone=String(source.phone||'').trim();
+  if(name.length<2||name.length>120||phone.length<10||phone.length>22)throw Error('Confira nome e telefone do proprietário.');
+  const leadId=crypto.randomUUID();
+  await setDoc(doc(db,'incomingLeads',leadId),{name,phone,goal:'vender',detailsJson:'{}',consent:true,source:'site-v51',createdAt:serverTimestamp(),record});
+  return {...record,id:leadId,name,phone,created:new Date().toISOString(),publicPhotos:[],_photosLoaded:true};
+}
+
 export async function deleteLead(id) {
   await deleteDoc(doc(db, 'publicListings', id));
   await deletePhotos('listing:' + id);
@@ -197,6 +212,11 @@ const safeVideos = list => (Array.isArray(list) ? list : [])
   .filter(v => v && v.kind !== 'local' && typeof v.url === 'string')
   .map(v => ({ id: String(v.id), title: String(v.title || 'Vídeo').slice(0, 100), kind: String(v.kind), url: v.url }));
 
+const safePhotoFrames = (frames, count) => Array.from({length:Math.min(10,count)},(_,i)=>{
+  const v=Array.isArray(frames)?frames[i]||{}:{};
+  const num=(x,f,min,max)=>typeof x==='number'&&Number.isFinite(x)?Math.min(max,Math.max(min,x)):f;
+  return {fit:v.fit==='cover'?'cover':'contain',x:num(v.x,50,0,100),y:num(v.y,50,0,100),zoom:num(v.zoom,1,1,2)};
+});
 export async function syncListing(r, photos, publish) {
   const owner = 'listing:' + r.id;
   await replacePhotos(owner, photos, publish);
@@ -213,6 +233,7 @@ export async function syncListing(r, photos, publish) {
   data.featured = r.featured === true;
   data.cover = photos[0] || '';
   data.photoCount = photos.length;
+  data.photoFrames = safePhotoFrames(r.photoFrames, photos.length);
   data.publicVideos = safeVideos(r.publicVideos);
   data.updatedAt = serverTimestamp();
   await setDoc(doc(db, 'publicListings', r.id), data);
@@ -231,9 +252,10 @@ export async function saveOffer(o, photos) {
   await replacePhotos('offer:' + o.id, photos, o.published === true);
   await setDoc(doc(db, 'offers', o.id), {
     title: String(o.title || '').slice(0, 100), type: String(o.type || ''), district: String(o.district || '').slice(0, 120),
+    development: String(o.development || '').slice(0, 140),
     price: String(o.price || ''), condition: String(o.condition || '').slice(0, 140),
     description: String(o.description || '').slice(0, 1500), published: o.published === true,
-    cover: photos[0] || '', photoCount: photos.length, publicVideos: safeVideos(o.publicVideos),
+    cover: photos[0] || '', photoCount: photos.length, photoFrames: safePhotoFrames(o.photoFrames, photos.length), publicVideos: safeVideos(o.publicVideos),
     updatedAt: serverTimestamp(),
   });
 }

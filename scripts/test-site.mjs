@@ -107,6 +107,18 @@ try {
   await admin.locator('#detailForm').waitFor();
   await admin.setInputFiles('#detailForm [data-gallery-upload]', PHOTO);
   await admin.locator('#detailForm [data-gallery-count]', { hasText: '1 / 10' }).waitFor({ timeout: 20000 });
+  const originalListingPhoto=await admin.locator('#detailForm .photo-frame-thumbnail img').getAttribute('src');
+  await admin.click('#detailForm [data-gadjust="0"]');
+  await admin.selectOption('#detailForm [data-frame-fit]','cover');
+  await admin.locator('#detailForm [data-frame-y]').fill('10');
+  await admin.locator('#detailForm .photo-frame-preview.vertical [data-frame-move="up"]').click();
+  if(await admin.locator('#detailForm [data-frame-y]').inputValue()!=='15')throw Error('Seta de posicionamento não moveu a foto.');
+  await admin.locator('#detailForm .photo-frame-preview.horizontal [data-frame-move="right"]').click();
+  if(await admin.locator('#detailForm [data-frame-x]').inputValue()!=='45')throw Error('Seta horizontal não moveu a foto.');
+  await admin.locator('#detailForm .photo-frame-preview.horizontal [data-frame-move="left"]').click();
+  await admin.locator('#detailForm [data-frame-zoom]').fill('1.25');
+  await admin.click('#detailForm [data-frame-apply]');
+  if(await admin.locator('#detailForm .photo-frame-thumbnail img').getAttribute('src')!==originalListingPhoto)throw Error('Ajuste modificou o arquivo da foto.');
   await admin.check('#detailForm [name=listingPublished]');
   await admin.check('#detailForm [name=featured]');
   await admin.click('#detailForm [type=submit]');
@@ -122,10 +134,15 @@ try {
   const pageText = await visitor2.locator('body').innerText();
   for (const secret of ['Fulano', '98888', '7777']) if (pageText.includes(secret)) throw new Error('Dado pessoal apareceu na página: ' + secret);
   await shot(visitor2, '03-visitante-portfolio');
+  const framed=await visitor2.locator('#allGrid [data-listing-gallery] img').first().evaluate(img=>({fit:img.style.objectFit,position:img.style.objectPosition,zoom:img.style.transform,src:img.getAttribute('src')}));
+  if(framed.fit!=='cover'||framed.position!=='50% 15%'||framed.zoom!=='scale(1.25)'||framed.src!==originalListingPhoto)throw Error('Enquadramento não persistiu no anúncio.');
+  ok('ajuste de posição e zoom publicado sem modificar o arquivo');
   await visitor2.click('#allGrid [data-listing-gallery]');
   const img = visitor2.locator('#listingGalleryImage');
   await img.waitFor({ timeout: 20000 });
   if (!(await img.getAttribute('src')).startsWith('data:image/jpeg')) throw new Error('Foto não carregou.');
+  if(await img.getAttribute('src')!==originalListingPhoto||await img.evaluate(el=>getComputedStyle(el).objectFit)!=='contain')throw Error('Galeria ampliada não preservou a foto inteira.');
+  ok('galeria ampliada mostra a imagem integral, mesmo com capa recortada');
   const facts = await visitor2.locator('#listingGalleryContent').innerText();
   for (const t of ['Residencial Teste Vitrine', '360 m²', 'Sem mobília', 'Condomínio R$', 'IPTU R$']) if (!facts.includes(t)) throw new Error('Faltou na vitrine: ' + t);
   await shot(visitor2, '04-visitante-detalhes');
@@ -139,15 +156,26 @@ try {
   await admin.click('[data-view="offers"]');
   await admin.locator('#offerForm').waitFor();
   await admin.fill('#offerForm [name=title]', 'Lote de teste no Green Park');
+  await admin.fill('#offerForm [name=development]', 'residencial teste vitrine');
   await admin.setInputFiles('#offerForm [data-gallery-upload]', PHOTO);
   await admin.locator('#offerForm [data-gallery-count]', { hasText: '1 / 10' }).waitFor({ timeout: 20000 });
+  await admin.click('#offerForm [data-gadjust="0"]');
+  await admin.selectOption('#offerForm [data-frame-fit]','contain');
+  await admin.click('#offerForm [data-frame-apply]');
   await admin.check('#offerForm [name=published]');
   await admin.click('#offerForm [type=submit]');
   await expectToast(admin, 'Oportunidade salva');
   await visitor2.goto(BASE + '#oportunidades');
   await visitor2.reload();
   await visitor2.locator('#oppGrid', { hasText: 'Lote de teste no Green Park' }).waitFor({ timeout: 20000 });
-  ok('oportunidade criada no painel aparece para o visitante');
+  const offered=visitor2.locator('#oppGrid .launch-card',{hasText:'Lote de teste no Green Park'}).locator('.listing-photo-btn img');
+  if(await offered.evaluate(el=>el.style.objectFit)!=='contain')throw Error('Foto inteira não aplicada na oportunidade.');
+  const group=visitor2.locator('#oppGrid [data-development-group="residencialtestevitrine"]');
+  if(await group.locator('.launch-card').count()!==2)throw Error('Unidades do mesmo empreendimento não foram agrupadas.');
+  ok('oportunidade e captação do mesmo empreendimento aparecem juntas, mesmo com grafia em minúsculas');
+  const groups=await visitor2.evaluate(()=>groupedPropertyCards([{id:'s1',development:'Seven Europa',type:'Apartamento'},{id:'s2',development:'SEVEN EUROPA',type:'Apartamento'},{id:'v',development:'Vivare Habitat',type:'Apartamento'}],[]));
+  if((groups.match(/data-development-group="sew?veneuropa"/g)||[]).length!==1||!groups.includes('data-development-group="vivarehabitat"'))throw Error('Agrupamento por empreendimento incorreto.');
+  ok('nomes equivalentes ficam juntos e empreendimentos distintos ficam separados');
 
   // 7) Fachada: nova foto vai para o carrossel de todos.
   await admin.click('[data-view="facades"]');
@@ -226,6 +254,29 @@ try {
   await visitor2.reload();
   await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 3, null, { timeout: 20000 });
   ok('capa 4K persistiu após recarga e remoção preservou as outras fotos');
+
+  // 7d) Duplicar imóvel dentro da ficha, sem publicar ou copiar mídias.
+  await admin.click('[data-view="all"]');
+  await admin.locator('tr',{hasText:'Fulano Proprietario Teste'}).first().locator('[data-detail]').click();
+  await admin.locator('#duplicateLead').waitFor({timeout:20000});
+  await admin.click('#duplicateLead');
+  await expectToast(admin,'Cadastro duplicado como rascunho');
+  if(await admin.locator('#detailForm [name=name]').inputValue()!=='Fulano Proprietario Teste')throw Error('Nome não reaproveitado.');
+  if(await admin.locator('#detailForm [name=development]').inputValue()!=='Residencial Teste Vitrine')throw Error('Empreendimento não reaproveitado.');
+  if(await admin.locator('#detailForm [name=value]').inputValue()||await admin.locator('#detailForm [name=floor]').inputValue())throw Error('Dados específicos da unidade copiados.');
+  if(await admin.locator('#detailForm [name=listingPublished]').isChecked()||await admin.locator('#detailForm [name=featured]').isChecked())throw Error('Cópia publicada automaticamente.');
+  if(await admin.locator('#detailForm [data-gallery-list] img').count())throw Error('Fotos da unidade anterior copiadas.');
+  await admin.locator('#detailForm [name=floor]').fill('Apto 402');
+  await admin.locator('#detailForm [name=value]').fill('480000');
+  await admin.locator('#toast').waitFor({state:'hidden',timeout:10000});
+  await admin.click('#detailForm [type=submit]');
+  await expectToast(admin,'Alterações salvas');
+  await admin.locator('tr',{hasText:'Fulano Proprietario Teste'}).nth(1).waitFor({timeout:20000});
+  await visitor2.goto(BASE+'#oportunidades');
+  await visitor2.reload();
+  await visitor2.locator('#oppGrid [data-development-group="residencialtestevitrine"] .launch-card').nth(1).waitFor({timeout:20000});
+  if(await visitor2.locator('#oppGrid [data-development-group="residencialtestevitrine"] .launch-card').count()!==2)throw Error('Rascunho duplicado apareceu publicamente.');
+  ok('duplicação cria nova ficha privada, preserva proprietário e empreendimento e não copia fotos ou valores');
 
   // 8) Sair do painel.
   await admin.click('#logoutBtn');
