@@ -4,7 +4,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js';
 import {
   getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
-  collection, query, where, serverTimestamp,
+  collection, query, where, serverTimestamp, writeBatch,
 } from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js';
 import {
   getAuth, connectAuthEmulator, signInWithEmailAndPassword, signOut, onAuthStateChanged,
@@ -256,19 +256,85 @@ export async function addMaterial(m) {
 
 export const removeMaterial = id => deleteDoc(doc(db, 'materials', id));
 
+// Mantém imagens de alta resolução sem exceder 1 MiB por documento.
+// As partes são gravadas antes da troca atômica da galeria publicada.
+const FACADE_PART_SIZE = 600000;
+const FACADE_MAX_SRC = 3600000;
+const facadeDataUrl = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+const facadePartRef = partId => doc(db, 'photos', partId);
+
+async function loadFacadePhotos() {
+  const photos = await photoDocs('facade', true);
+  return Promise.all(photos.map(async d => {
+    const data = d.data();
+    let src = data.src;
+    if (Array.isArray(data.parts) && data.parts.length) {
+      const parts = await Promise.all(data.parts.map(partId => getDoc(facadePartRef(partId))));
+      if (parts.some((part, i) => !part.exists() || part.data().owner !== 'facade-part:' + d.id || part.data().order !== i || typeof part.data().src !== 'string')) {
+        throw new Error('Galeria incompleta: recarregue o site.');
+      }
+      src = parts.map(part => part.data().src).join('');
+      if (src.length !== data.srcLength || !facadeDataUrl.test(src)) throw new Error('Imagem da fachada incompleta.');
+    }
+    if (typeof src !== 'string') throw new Error('Imagem da fachada ausente.');
+    return { id: d.id, name: data.name || 'Fachada', src };
+  }));
+}
+
 export async function saveFacades(items, cover) {
+  await auth.authStateReady();
+  if (auth.currentUser?.email !== ADMIN_EMAIL) {
+    throw Object.assign(new Error('Sua sessão expirou. Entre novamente no ADMIN.'), { friendly: true });
+  }
+  if (!Array.isArray(items) || items.length > 9 || new Set(items.map(p => p.id)).size !== items.length || (cover !== 'original' && !items.some(p => p.id === cover))) {
+    throw Object.assign(new Error('Galeria inválida. Confira as fotos e a capa selecionada.'), { friendly: true });
+  }
+  for (const p of items) {
+    if (typeof p.id !== 'string' || !/^[a-zA-Z0-9-]{1,100}$/.test(p.id) || p.id === 'original' ||
+      typeof p.src !== 'string' || p.src.length > FACADE_MAX_SRC ||
+      !(facadeDataUrl.test(p.src) || (p.id === 'fachada-anterior' && p.src === 'img/fachada-anterior.webp'))) {
+      throw Object.assign(new Error('Imagem inválida ou acima do limite: ' + String(p.name || 'Fachada')), { friendly: true });
+    }
+  }
   const old = await photoDocs('facade', false);
+  const publish = writeBatch(db);
+  const removed = old.filter(d => !items.some(p => p.id === d.id));
   for (let i = 0; i < items.length; i++) {
     const p = items[i];
     const existing = old.find(d => d.id === p.id);
     if (existing) {
-      if (existing.data().order !== i) await updateDoc(existing.ref, { order: i });
+      // Os IDs são imutáveis: escolher capa ou reordenar não reenvia a foto.
+      if (existing.data().order !== i || existing.data().public !== true) publish.update(existing.ref, { order: i, public: true });
+      continue;
+    }
+    const meta = { owner: 'facade', order: i, name: String(p.name || 'Fachada').slice(0, 120), public: true, createdAt: serverTimestamp() };
+    if (p.src.length > FACADE_PART_SIZE) {
+      const revision = doc(collection(db, 'photos')).id;
+      const parts = [];
+      const stage = writeBatch(db);
+      for (let start = 0; start < p.src.length; start += FACADE_PART_SIZE) {
+        const partId = 'facade-part-' + revision + '-' + parts.length;
+        stage.set(facadePartRef(partId), { owner: 'facade-part:' + p.id, order: parts.length, src: p.src.slice(start, start + FACADE_PART_SIZE), public: true, createdAt: serverTimestamp() });
+        parts.push(partId);
+      }
+      // Um lote por foto, até 3,6 MB de texto, bem abaixo dos 10 MiB.
+      await stage.commit();
+      meta.parts = parts;
+      meta.srcLength = p.src.length;
     } else {
-      await setDoc(doc(db, 'photos', p.id), { owner: 'facade', order: i, name: String(p.name || 'Fachada').slice(0, 120), src: p.src, public: true, createdAt: serverTimestamp() });
+      meta.src = p.src;
+    }
+    publish.set(doc(db, 'photos', p.id), meta);
+  }
+  for (const d of removed) publish.delete(d.ref);
+  publish.set(doc(db, 'config', 'site'), { facades: { cover, saved: true } }, { merge: true });
+  await publish.commit();
+  // Limpeza só após a publicação: falha de limpeza não invalida a galeria salva.
+  for (const d of removed) {
+    for (const partId of d.data().parts || []) {
+      try { await deleteDoc(facadePartRef(partId)); } catch (error) { console.warn('Não foi possível limpar uma parte antiga da fachada:', error); }
     }
   }
-  for (const d of old) if (!items.some(p => p.id === d.id)) await deleteDoc(d.ref);
-  await saveConfig({ facades: { cover, saved: true } });
 }
 
 /* ------------------------------ Dados públicos ------------------------------ */
@@ -280,13 +346,13 @@ export async function loadPublic() {
     safe(loadOffers(false)),
     safe(getDoc(doc(db, 'config', 'site'))),
     safe(getDocs(collection(db, 'materials'))),
-    safe(photoDocs('facade', true)),
+    safe(loadFacadePhotos()),
   ]);
   return {
     listings: listings ? listings.docs.map(d => ({ ...d.data(), id: d.id })) : [],
     offers: offers || [],
     config: config?.exists() ? config.data() : {},
     materials: materials ? materials.docs.map(d => ({ ...d.data(), id: d.id })) : [],
-    facades: facades ? facades.map(d => ({ id: d.id, name: d.data().name || 'Fachada', src: d.data().src })) : [],
+    facades: config && facades ? facades : null,
   };
 }
