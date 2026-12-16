@@ -40,6 +40,12 @@ try {
   await check('admin lê os cadastros', assertSucceeds(getDocs(collection(admin, 'incomingLeads'))));
   await check('admin edita cadastro', assertSucceeds(updateDoc(doc(admin, 'incomingLeads', leadId), { record: { status: 'Em atendimento' } })));
 
+  const copyId='9dfb25e5-3fb3-49a4-8c2a-e82f07cb8c45';
+  const privateCopy={...valid,record:{listingPublished:false,featured:false,publicConsent:false}};
+  await check('visitante NÃO cria cadastro com registro administrativo',assertFails(setDoc(doc(visitor,'incomingLeads',copyId),privateCopy)));
+  await check('ADMIN cria cópia privada',assertSucceeds(setDoc(doc(admin,'incomingLeads',copyId),privateCopy)));
+  await check('visitante NÃO lê cadastro duplicado',assertFails(getDoc(doc(visitor,'incomingLeads',copyId))));
+
   console.log('Vitrine pública:');
   const listing = { type: 'Casa', publicCategory: 'residencial', district: 'Jardim Europa', city: 'Rio Verde', value: '500000', featured: false, cover: '', photoCount: 0, publicVideos: [], development: 'Residencial Teste', condoFee: '450', iptu: '1200', furnished: 'Semimobiliado', condition: 'Bom' };
   await check('visitante NÃO publica imóvel', assertFails(setDoc(doc(visitor, 'publicListings', leadId), listing)));
