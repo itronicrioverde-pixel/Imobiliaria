@@ -46,6 +46,18 @@ try {
   await check('ADMIN cria cópia privada',assertSucceeds(setDoc(doc(admin,'incomingLeads',copyId),privateCopy)));
   await check('visitante NÃO lê cadastro duplicado',assertFails(getDoc(doc(visitor,'incomingLeads',copyId))));
 
+  console.log('Pré-captações privadas:');
+  const pendingId='8dfb25e5-3fb3-49a4-8c2a-e82f07cb8c45';
+  const pending={name:'Proprietário pendente',phone:'',type:'',city:'Rio Verde',district:'',development:'',nextDate:'',notes:'Buscar dados',status:'A contatar',createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
+  await check('visitante NÃO cria pré-captação',assertFails(setDoc(doc(visitor,'preCaptures',pendingId),pending)));
+  await check('admin cria pré-captação sem telefone',assertSucceeds(setDoc(doc(admin,'preCaptures',pendingId),pending)));
+  await check('visitante NÃO lê pré-captação',assertFails(getDoc(doc(visitor,'preCaptures',pendingId))));
+  await check('outro usuário NÃO lista pré-captações',assertFails(getDocs(collection(stranger,'preCaptures'))));
+  await check('admin lista pré-captações',assertSucceeds(getDocs(collection(admin,'preCaptures'))));
+  await check('admin altera situação',assertSucceeds(updateDoc(doc(admin,'preCaptures',pendingId),{status:'Agendado',updatedAt:serverTimestamp()})));
+  await check('status inválido é recusado',assertFails(updateDoc(doc(admin,'preCaptures',pendingId),{status:'Inválido',updatedAt:serverTimestamp()})));
+  await check('admin remove pré-captação',assertSucceeds(deleteDoc(doc(admin,'preCaptures',pendingId))));
+
   console.log('Vitrine pública:');
   const listing = { type: 'Casa', publicCategory: 'residencial', district: 'Jardim Europa', city: 'Rio Verde', value: '500000', featured: false, cover: '', photoCount: 0, publicVideos: [], development: 'Residencial Teste', condoFee: '450', iptu: '1200', furnished: 'Semimobiliado', condition: 'Bom' };
   await check('visitante NÃO publica imóvel', assertFails(setDoc(doc(visitor, 'publicListings', leadId), listing)));
