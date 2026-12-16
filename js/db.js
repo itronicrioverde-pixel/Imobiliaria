@@ -147,9 +147,11 @@ export async function savePreCapture(value) {
   await auth.authStateReady();
   if(auth.currentUser?.email!==ADMIN_EMAIL)throw Error('Acesso não autorizado.');
   const data={};
-  for(const [key,limit] of Object.entries({name:120,phone:22,type:80,city:120,district:120,development:120,nextDate:10,notes:2000,status:50}))data[key]=String(value[key]||'').trim().slice(0,limit);
+  for(const [key,limit] of Object.entries({name:120,phone:22,type:80,city:120,district:120,development:120,value:30,financial:80,landArea:30,permuta:10,nextDate:10,notes:2000,status:50}))data[key]=String(value[key]||'').trim().slice(0,limit);
   if(data.name.length<2||!['A contatar','Aguardando informações','Agendado'].includes(data.status))throw Object.assign(Error('Confira o nome e a situação da pré-captação.'),{friendly:true});
   if(data.phone&&!/^[\d\s()+-]{10,22}$/.test(data.phone))throw Object.assign(Error('Confira o telefone ou deixe o campo em branco.'),{friendly:true});
+  if(['value','landArea'].some(k=>data[k]&&(!/^\d+(?:\.\d{1,2})?$/.test(data[k])||!Number.isFinite(Number(data[k]))||Number(data[k])<0)))throw Object.assign(Error('Confira o valor e a metragem.'),{friendly:true});
+  if(!['','Quitado','Ágio / cessão de direitos','Financiado / saldo devedor','Parcelado com construtora','A confirmar'].includes(data.financial)||!['','Sim','Não'].includes(data.permuta))throw Object.assign(Error('Confira a situação financeira e a permuta.'),{friendly:true});
   const ref=doc(db,'preCaptures',value.id||crypto.randomUUID());
   if(value.id)await updateDoc(ref,{...data,updatedAt:serverTimestamp()});
   else await setDoc(ref,{...data,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
