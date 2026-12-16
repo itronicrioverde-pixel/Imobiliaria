@@ -18,8 +18,9 @@ service cloud.firestore {
           'name', 'phone', 'goal', 'detailsJson', 'consent', 'source', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'name', 'phone', 'goal', 'detailsJson', 'consent', 'source', 'createdAt'
+          'name', 'phone', 'goal', 'detailsJson', 'consent', 'source', 'createdAt', 'record'
         ])
+        && (!data.keys().hasAny(['record']) || (isAdmin() && data.record is map && data.goal == 'vender' && data.record.listingPublished == false && data.record.featured == false && data.record.publicConsent == false))
         && data.name is string
         && data.name.size() >= 2
         && data.name.size() <= 120
