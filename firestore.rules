@@ -76,6 +76,39 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Catálogo geográfico público: apenas dados de referência, nunca dados de clientes.
+    match /geoCatalog/{entryId} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && entryId.matches('^[a-z0-9-]{1,180}
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
+        && request.resource.data.keys().hasOnly(['kind','name','district','address','cep','builder','source','status','updatedAt'])
+        && request.resource.data.keys().hasAll(['kind','name','district','address','cep','builder','source','status','updatedAt'])
+        && request.resource.data.kind in ['development','district','street']
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 140
+        && request.resource.data.district is string && request.resource.data.district.size() <= 140
+        && request.resource.data.address is string && request.resource.data.address.size() <= 160
+        && request.resource.data.cep is string && (request.resource.data.cep == '' || request.resource.data.cep.matches('^[0-9]{5}-[0-9]{3}
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+))
+        && request.resource.data.builder is string && request.resource.data.builder.size() <= 120
+        && request.resource.data.source is string && request.resource.data.source.size() <= 500
+        && request.resource.data.status in ['reference','confirmed','pending']
+        && (request.resource.data.status != 'confirmed' || request.resource.data.source.matches('^https://.+'))
+        && (request.resource.data.kind != 'street' || (request.resource.data.district.size() >= 2 && request.resource.data.address.size() >= 2 && request.resource.data.cep != ''))
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
     // Todo o resto fica fechado.
     match /{document=**} {
       allow read, write: if false;

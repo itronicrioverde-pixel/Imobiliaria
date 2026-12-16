@@ -57,6 +57,21 @@ try {
   await visitor.click('#inicio [data-flow="vender"]');
   const f = '#wizardForm ';
   await visitor.selectOption(f + '[name=type]', 'Casa');
+  // Catálogo geográfico: um prédio tem endereço, um loteamento tem várias ruas.
+  await visitor.fill(f + '[name=development]', 'Seven Europa');
+  await visitor.locator('#developmentList button', { hasText: 'Seven Europa' }).first().click();
+  for (const [field, expected] of [['district','Jardim Europa'],['address','Avenida Alfredo Leão de Moraes'],['cep','75912-500']]) {
+    const actual = await visitor.locator(f+'[name='+field+']').inputValue();
+    if(actual!==expected)throw Error('Seven Europa: '+field+' = '+actual+'; esperado '+expected);
+  }
+  ok('Seven Europa preenche bairro, rua e CEP documentados');
+  await visitor.fill(f + '[name=development]', 'Green Park');
+  await visitor.locator('#developmentList button', { hasText: 'Green Park' }).first().click();
+  if(await visitor.locator(f+'[name=district]').inputValue()!=='Residencial Green Park')throw Error('Green Park não preencheu bairro.');
+  if(await visitor.locator(f+'[name=cep]').inputValue()||await visitor.locator(f+'[name=address]').inputValue())throw Error('O loteamento manteve rua/CEP do empreendimento anterior.');
+  ok('Green Park preenche bairro sem inventar uma rua ou reaproveitar CEP de outro imóvel');
+  await visitor.fill(f + '[name=development]', '');
+  await visitor.fill(f + '[name=builder]', '');
   await visitor.fill(f + '[name=district]', 'Jardim Europa');
   await visitor.fill(f + '[name=rooms]', '3');
   await visitor.fill(f + '[name=development]', 'Residencial Teste Vitrine');
@@ -226,6 +241,54 @@ try {
   await visitor2.reload();
   await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 3, null, { timeout: 20000 });
   ok('capa 4K persistiu após recarga e remoção preservou as outras fotos');
+
+  // 7c) O ADMIN mantém o catálogo; visitantes recebem os dados públicos em outro navegador.
+  await admin.click('[data-view="geography"]');
+  await admin.locator('#geoForm').waitFor({timeout:20000});
+  await admin.fill('#geoSearch','Seven Europa');
+  await admin.locator('#geoResults [data-geo-edit]').first().click();
+  if(await admin.locator('#geoForm [name=district]').inputValue()!=='Jardim Europa')throw Error('Base geográfica não encontrou Seven Europa.');
+  await admin.click('#geoNew');
+  await admin.fill('#geoForm [name=name]','Edificio Catalogo Teste');
+  await admin.fill('#geoForm [name=district]','Jardim Europa');
+  await admin.fill('#geoForm [name=address]','Avenida Alfredo Leão de Moraes');
+  await admin.fill('#geoForm [name=cep]','75912-500');
+  await admin.fill('#geoForm [name=source]','https://example.com/teste');
+  await admin.selectOption('#geoForm [name=status]','confirmed');
+  await admin.locator('#toast').waitFor({state:'hidden',timeout:10000});
+  await admin.click('#geoForm [type=submit]');
+  await expectToast(admin,'Cadastro geográfico salvo');
+  await admin.locator('#geoDelete').waitFor({timeout:20000});
+  const geoVisitor=await newPage();
+  await geoVisitor.goto(BASE+'#inicio');
+  await geoVisitor.waitForFunction(()=>geoLoaded===true,null,{timeout:20000});
+  await geoVisitor.click('#inicio [data-flow="vender"]');
+  await geoVisitor.selectOption(f+'[name=type]','Apartamento');
+  await geoVisitor.fill(f+'[name=development]','Edificio Catalogo Teste');
+  await geoVisitor.locator('#developmentList button',{hasText:'Edificio Catalogo Teste'}).first().click();
+  for(const [field,expected] of [['district','Jardim Europa'],['address','Avenida Alfredo Leão de Moraes'],['cep','75912-500']]){
+    if(await geoVisitor.locator(f+'[name='+field+']').inputValue()!==expected)throw Error('Catálogo online não preencheu '+field);
+  }
+  ok('ADMIN cadastra empreendimento e outro navegador recebe bairro, rua e CEP');
+  await admin.reload();
+  await admin.locator('#adminView').waitFor({state:'visible',timeout:20000});
+  await admin.click('[data-view="geography"]');
+  await admin.locator('#geoForm').waitFor({timeout:20000});
+  await admin.fill('#geoSearch','Edificio Catalogo Teste');
+  await admin.locator('#geoResults [data-geo-edit]').first().click();
+  await admin.selectOption('#geoForm [name=status]','pending');
+  await admin.click('#geoForm [type=submit]');
+  await expectToast(admin,'Cadastro geográfico salvo');
+  await admin.locator('#geoDelete').waitFor({timeout:20000});
+  await geoVisitor.reload();
+  await geoVisitor.waitForFunction(()=>geoLoaded===true,null,{timeout:20000});
+  await geoVisitor.goto(BASE+'#inicio');
+  await geoVisitor.click('#inicio [data-flow="vender"]');
+  await geoVisitor.selectOption(f+'[name=type]','Apartamento');
+  await geoVisitor.fill(f+'[name=development]','Edificio Catalogo Teste');
+  await geoVisitor.locator('#developmentList button',{hasText:'Edificio Catalogo Teste'}).first().click();
+  for(const field of ['district','address','cep'])if(await geoVisitor.locator(f+'[name='+field+']').inputValue())throw Error('Registro pendente preencheu '+field);
+  ok('marcar endereço pendente bloqueia preenchimento automático');
 
   // 8) Sair do painel.
   await admin.click('#logoutBtn');
