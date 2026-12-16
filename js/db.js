@@ -4,7 +4,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js';
 import {
   getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
-  collection, query, where, serverTimestamp, writeBatch,
+  collection, query, where, serverTimestamp, writeBatch, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js';
 import {
   getAuth, connectAuthEmulator, signInWithEmailAndPassword, signOut, onAuthStateChanged,
@@ -76,7 +76,7 @@ const detailFields = [
   'objective', 'notes', 'relationship',
 ];
 
-export async function sendLead(form) {
+export async function sendLead(form, pendingId = '') {
   const name = String(form.name || '').trim();
   const phone = String(form.phone || '').trim();
   const goal = String(form.goal || '');
@@ -92,14 +92,25 @@ export async function sendLead(form) {
     details[field] = String(value).slice(0, field === 'notes' || field === 'features' ? 2000 : 200);
   }
   details.publicConsent = form.publicConsent === true;
+  if (pendingId) details.origin = 'Pré-captação convertida pelo corretor';
   const detailsJson = JSON.stringify(details);
   if (new TextEncoder().encode(detailsJson).length > 16000) {
     throw Object.assign(new Error('O cadastro ficou grande demais. Diminua as observações e tente de novo.'), { friendly: true });
   }
   const leadId = crypto.randomUUID();
-  await setDoc(doc(db, 'incomingLeads', leadId), {
-    name, phone, goal, detailsJson, consent: true, source: 'site-v51', createdAt: serverTimestamp(),
-  });
+  const leadRef = doc(db, 'incomingLeads', leadId);
+  const payload = {name, phone, goal, detailsJson, consent: true, source: 'site-v51', createdAt: serverTimestamp()};
+  if (pendingId) {
+    await auth.authStateReady();
+    if(auth.currentUser?.email!==ADMIN_EMAIL || goal!=='vender')throw Error('Conversão não autorizada.');
+    const pendingRef=doc(db,'preCaptures',pendingId);
+    await runTransaction(db,async tx=>{
+      const pending=await tx.get(pendingRef);
+      if(!pending.exists())throw Object.assign(Error('O cadastro pendente já foi convertido ou removido.'),{friendly:true});
+      tx.set(leadRef,payload);
+      tx.delete(pendingRef);
+    });
+  } else await setDoc(leadRef,payload);
   return leadId;
 }
 
@@ -121,6 +132,29 @@ function leadFromDoc(snap) {
     registrationStatus: x.registrationStatus === 'Completo' ? 'Completo' : 'Incompleto',
     id: snap.id, name: x.name ?? base.name ?? '', phone: x.phone ?? base.phone ?? '', goal: x.goal ?? base.goal, created,
   };
+}
+
+// Lista privada de proprietários com captação ainda pendente.
+export async function loadPreCaptures() {
+  const snap=await getDocs(collection(db,'preCaptures'));
+  return snap.docs.map(d=>({...d.data(),id:d.id}));
+}
+export async function savePreCapture(value) {
+  await auth.authStateReady();
+  if(auth.currentUser?.email!==ADMIN_EMAIL)throw Error('Acesso não autorizado.');
+  const data={};
+  for(const [key,limit] of Object.entries({name:120,phone:22,type:80,city:120,district:120,development:120,nextDate:10,notes:2000,status:50}))data[key]=String(value[key]||'').trim().slice(0,limit);
+  if(data.name.length<2||!['A contatar','Aguardando informações','Agendado'].includes(data.status))throw Object.assign(Error('Confira o nome e a situação da pré-captação.'),{friendly:true});
+  if(data.phone&&!/^[\d\s()+-]{10,22}$/.test(data.phone))throw Object.assign(Error('Confira o telefone ou deixe o campo em branco.'),{friendly:true});
+  const ref=doc(db,'preCaptures',value.id||crypto.randomUUID());
+  if(value.id)await updateDoc(ref,{...data,updatedAt:serverTimestamp()});
+  else await setDoc(ref,{...data,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  return ref.id;
+}
+export async function deletePreCapture(id) {
+  await auth.authStateReady();
+  if(auth.currentUser?.email!==ADMIN_EMAIL)throw Error('Acesso não autorizado.');
+  await deleteDoc(doc(db,'preCaptures',id));
 }
 
 export async function loadLeads() {
