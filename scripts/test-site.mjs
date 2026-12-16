@@ -110,7 +110,12 @@ try {
   const originalListingPhoto=await admin.locator('#detailForm .photo-frame-thumbnail img').getAttribute('src');
   await admin.click('#detailForm [data-gadjust="0"]');
   await admin.selectOption('#detailForm [data-frame-fit]','cover');
-  await admin.locator('#detailForm [data-frame-y]').fill('15');
+  await admin.locator('#detailForm [data-frame-y]').fill('10');
+  await admin.locator('#detailForm .photo-frame-preview.vertical [data-frame-move="up"]').click();
+  if(await admin.locator('#detailForm [data-frame-y]').inputValue()!=='15')throw Error('Seta de posicionamento não moveu a foto.');
+  await admin.locator('#detailForm .photo-frame-preview.horizontal [data-frame-move="right"]').click();
+  if(await admin.locator('#detailForm [data-frame-x]').inputValue()!=='45')throw Error('Seta horizontal não moveu a foto.');
+  await admin.locator('#detailForm .photo-frame-preview.horizontal [data-frame-move="left"]').click();
   await admin.locator('#detailForm [data-frame-zoom]').fill('1.25');
   await admin.click('#detailForm [data-frame-apply]');
   if(await admin.locator('#detailForm .photo-frame-thumbnail img').getAttribute('src')!==originalListingPhoto)throw Error('Ajuste modificou o arquivo da foto.');
@@ -151,6 +156,7 @@ try {
   await admin.click('[data-view="offers"]');
   await admin.locator('#offerForm').waitFor();
   await admin.fill('#offerForm [name=title]', 'Lote de teste no Green Park');
+  await admin.fill('#offerForm [name=development]', 'residencial teste vitrine');
   await admin.setInputFiles('#offerForm [data-gallery-upload]', PHOTO);
   await admin.locator('#offerForm [data-gallery-count]', { hasText: '1 / 10' }).waitFor({ timeout: 20000 });
   await admin.click('#offerForm [data-gadjust="0"]');
@@ -164,7 +170,12 @@ try {
   await visitor2.locator('#oppGrid', { hasText: 'Lote de teste no Green Park' }).waitFor({ timeout: 20000 });
   const offered=visitor2.locator('#oppGrid .launch-card',{hasText:'Lote de teste no Green Park'}).locator('.listing-photo-btn img');
   if(await offered.evaluate(el=>el.style.objectFit)!=='contain')throw Error('Foto inteira não aplicada na oportunidade.');
-  ok('oportunidade criada no painel aparece para o visitante com foto inteira');
+  const group=visitor2.locator('#oppGrid [data-development-group="residencialtestevitrine"]');
+  if(await group.locator('.launch-card').count()!==2)throw Error('Unidades do mesmo empreendimento não foram agrupadas.');
+  ok('oportunidade e captação do mesmo empreendimento aparecem juntas, mesmo com grafia em minúsculas');
+  const groups=await visitor2.evaluate(()=>groupedPropertyCards([{id:'s1',development:'Seven Europa',type:'Apartamento'},{id:'s2',development:'SEVEN EUROPA',type:'Apartamento'},{id:'v',development:'Vivare Habitat',type:'Apartamento'}],[]));
+  if((groups.match(/data-development-group="sew?veneuropa"/g)||[]).length!==1||!groups.includes('data-development-group="vivarehabitat"'))throw Error('Agrupamento por empreendimento incorreto.');
+  ok('nomes equivalentes ficam juntos e empreendimentos distintos ficam separados');
 
   // 7) Fachada: nova foto vai para o carrossel de todos.
   await admin.click('[data-view="facades"]');
