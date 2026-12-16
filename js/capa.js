@@ -6,12 +6,12 @@
 })();
 
 // As fotos da capa ficam no banco (pasta photos, dono 'facade'); a escolha da capa fica em config/site.
-let facadeState=null;
+let facadeState=null,facadeDataLoaded=false;
 const FACADE_DEFAULT=document.querySelector('#inicio .hero-media img').getAttribute('src');
 const FACADE_ORIGINAL={id:'original',name:'Fachada original',src:FACADE_DEFAULT};
 const FACADE_ALTERNATE={id:'fachada-anterior',name:'Fachada anterior',src:'img/fachada-anterior.webp'};
 function readFacadeSettings(){const d=facadeState;if(d)return {photos:d.photos.map(p=>({...p})),cover:d.cover};return {photos:[FACADE_ALTERNATE],cover:'original'};}
-function setFacadeData(photos,cfg){if(cfg&&cfg.saved){const list=(photos||[]).filter(p=>p&&p.id!=='original'&&typeof p.src==='string').slice(0,9);facadeState={photos:list,cover:list.some(p=>p.id===cfg.cover)?cfg.cover:'original'};}else facadeState=null;applyFacade();}
+function setFacadeData(photos,cfg){facadeDataLoaded=Array.isArray(photos);if(!facadeDataLoaded)return;if(cfg&&cfg.saved){const list=(photos||[]).filter(p=>p&&p.id!=='original'&&typeof p.src==='string').slice(0,9);facadeState={photos:list,cover:list.some(p=>p.id===cfg.cover)?cfg.cover:'original'};}else facadeState=null;applyFacade();const waiting=document.getElementById('facadeRetry');if(waiting&&!document.getElementById('adminView').hidden){const box=document.getElementById('adminContent');if(box.contains(waiting))renderFacadeSettings(box);}}
 function facadeItems(d){return [FACADE_ORIGINAL,...d.photos];}
 function facadeCover(d){return facadeItems(d).find(p=>p.id===d.cover)||FACADE_ORIGINAL;}
 let facadeSlides=[],facadeIndex=0,facadeTimer=null;
@@ -23,7 +23,53 @@ function applyFacade(){const d=readFacadeSettings(),cover=facadeCover(d);facadeS
 document.getElementById('facadePrev').onclick=()=>{selectFacadeSlide(facadeIndex-1);scheduleFacade()};document.getElementById('facadeNext').onclick=()=>{selectFacadeSlide(facadeIndex+1);scheduleFacade()};
 let facadeTouch=null;facadeMedia.addEventListener('touchstart',e=>{facadeTouch=[e.changedTouches[0].clientX,e.changedTouches[0].clientY]},{passive:true});facadeMedia.addEventListener('touchend',e=>{if(!facadeTouch)return;const dx=e.changedTouches[0].clientX-facadeTouch[0],dy=e.changedTouches[0].clientY-facadeTouch[1];facadeTouch=null;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)){selectFacadeSlide(facadeIndex+(dx<0?1:-1));scheduleFacade()}},{passive:true});facadeMedia.addEventListener('touchcancel',()=>{facadeTouch=null},{passive:true});
 facadeReduced.addEventListener('change',scheduleFacade);
-async function saveFacade(d){try{const db=await backend();await db.saveFacades(d.photos,d.cover);facadeState={photos:d.photos.map(p=>({...p})),cover:d.cover};applyFacade();toast('Capa e galeria salvas no site.');return true;}catch(e){console.error(e);toast('Não foi possível salvar. Confira a internet e tente de novo.');return false;}}
-function readFacadeFile(file){return new Promise((resolve,reject)=>{if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>20*1024*1024)return reject(Error('Escolha uma foto JPG, PNG ou WebP de até 20 MB.'));const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{try{let max=1920,quality=.84,src='';for(let tries=0;tries<8;tries++){const ratio=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);src=canvas.toDataURL('image/webp',quality);if(src.length<900000)break;if(quality>.6)quality-=.08;else max=Math.round(max*.8);}if(!/^data:image\/(webp|jpeg|png);base64,/.test(src))throw Error('Imagem inválida.');resolve({id:id(),name:file.name,src});}catch(e){reject(e)}finally{URL.revokeObjectURL(url)}};img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Não foi possível abrir a imagem.'))};img.src=url;});}
-function renderFacadeSettings(box){let draft=readFacadeSettings(),busy=false;box.innerHTML=`<section class="panel facade-admin"><div class="panel-head"><div><h2>Fachada e capa principal do site</h2><p class="check-note">Adicione suas fotos de fachada e escolha qual abre o carrossel da página inicial.</p></div></div><h3>Prévia da capa</h3><img class="facade-current" id="facadePreview" alt="Prévia da capa"><div class="facade-actions"><label class="field"><span>Adicionar fotos da fachada</span><input id="facadeUpload" type="file" accept="image/jpeg,image/png,image/webp" multiple></label></div><p class="check-note" id="facadeCount"></p><div class="admin-gallery" id="facadeGallery"></div><div class="facade-actions"><button type="button" class="dark-action" id="facadeSave">Salvar capa e galeria</button><button type="button" class="subtle-btn" id="facadeReset">Usar capa original</button></div><p class="check-note">Até 10 imagens contando a original. A capa selecionada abre o carrossel; todas as demais fotos passam automaticamente a cada 6,5 segundos. Fotos são otimizadas automaticamente e salvas no site. Use imagens autorizadas.</p></section>`;const list=box.querySelector('#facadeGallery'),input=box.querySelector('#facadeUpload'),save=box.querySelector('#facadeSave');function draw(){box.querySelector('#facadePreview').src=facadeCover(draft).src;box.querySelector('#facadeCount').textContent=facadeItems(draft).length+' / 10 fotos · escolha a capa e salve';list.innerHTML=facadeItems(draft).map(p=>`<div class="admin-gallery-card ${p.id===draft.cover?'is-cover':''}"><img src="${esc(p.src)}" alt="${esc(p.name)}"><div class="photo-caption">${p.id===draft.cover?'Capa atual · ':''}${esc(p.name)}</div><div class="photo-actions">${p.id===draft.cover?'':`<button type="button" class="subtle-btn" data-facade-cover="${esc(p.id)}">Definir como capa</button>`}${p.id==='original'?'':`<button type="button" class="subtle-btn danger" data-facade-remove="${esc(p.id)}">Remover</button>`}</div></div>`).join('');}list.onclick=e=>{const b=e.target.closest('button');if(!b||busy)return;if(b.dataset.facadeCover)draft.cover=b.dataset.facadeCover;if(b.dataset.facadeRemove){draft.photos=draft.photos.filter(p=>p.id!==b.dataset.facadeRemove);if(draft.cover===b.dataset.facadeRemove)draft.cover='original';}draw();};input.onchange=async()=>{if(busy)return;const files=[...input.files];if(!files.length)return;busy=true;input.disabled=save.disabled=true;try{if(files.length+draft.photos.length>9)throw Error('Limite de 10 fotos contando a original.');const batch=[];for(const f of files)batch.push(await readFacadeFile(f));draft.photos.push(...batch);draw();}catch(e){toast(e.message||'Falha ao carregar as fotos.');}finally{busy=false;input.disabled=save.disabled=false;input.value='';}};save.onclick=async()=>{if(busy)return;busy=true;save.disabled=true;await saveFacade(draft);busy=false;save.disabled=false};box.querySelector('#facadeReset').onclick=()=>{if(!busy){draft.cover='original';draw();}};draw();}
+function facadeSaveError(error) {
+  const code=String(error?.code||'').replace(/^firestore\//,'');
+  if(error?.friendly)return error.message;
+  if(code==='permission-denied'||code==='unauthenticated')return 'Firebase recusou a gravação. Entre novamente no ADMIN e tente salvar.';
+  if(code==='resource-exhausted')return 'Limite de uso do Firebase atingido. Confira a cota do projeto.';
+  if(code==='unavailable'||code==='deadline-exceeded')return 'Firebase indisponível ou conexão interrompida. Tente novamente.';
+  if(code==='invalid-argument')return 'O Firebase rejeitou os dados da galeria (invalid-argument).';
+  return 'Falha ao salvar a galeria'+(code?' ('+code+')':'')+'. Consulte o console para o diagnóstico.';
+}
+async function saveFacade(d){
+  try {
+    const db=await backend();
+    await db.saveFacades(d.photos,d.cover);
+    facadeState={photos:d.photos.map(p=>({...p})),cover:d.cover};
+    applyFacade();toast('Capa e galeria salvas no site.');return true;
+  } catch(e) {console.error('Erro ao salvar fachadas:',e);toast(facadeSaveError(e));return false;}
+}
+function originalDataURL(file) {
+  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(Error('Não foi possível ler o arquivo.'));reader.readAsDataURL(file);});
+}
+function readFacadeFile(file) {
+  return new Promise((resolve,reject)=>{
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>20*1024*1024)return reject(Error('Escolha uma foto JPG, PNG ou WebP de até 20 MB.'));
+    const url=URL.createObjectURL(file),img=new Image();
+    img.onload=async()=>{
+      try {
+        const max=3840,limit=3600000,longest=Math.max(img.naturalWidth,img.naturalHeight);
+        if(!longest)throw Error('Imagem inválida.');
+        let src='';
+        // Preserva os bytes originais quando já cabem no limite e na resolução da vitrine.
+        if(longest<=max&&file.size<=2600000)src=await originalDataURL(file);
+        if(!src||src.length>limit){
+          const ratio=Math.min(1,max/longest),canvas=document.createElement('canvas');
+          canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));
+          canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));
+          canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+          for(const quality of [.95,.92,.89,.86,.83]){
+            src=canvas.toDataURL('image/webp',quality);
+            if(src.length<=limit)break;
+          }
+        }
+        if(!/^data:image\/(webp|jpeg|png);base64,/.test(src)||src.length>limit)throw Error('A foto é muito pesada para salvar com alta qualidade. Use uma versão WebP de até 2,6 MB.');
+        resolve({id:id(),name:file.name,src});
+      }catch(e){reject(e)}finally{URL.revokeObjectURL(url)}
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Não foi possível abrir a imagem.'));};img.src=url;
+  });
+}
+function renderFacadeSettings(box){if(!facadeDataLoaded){box.innerHTML='<section class="panel"><h2>Fachada e capa principal do site</h2><p>Não foi possível confirmar a galeria atual. Recarregue antes de editar, para preservar as fotos salvas.</p><button type="button" class="subtle-btn" id="facadeRetry">Tentar novamente</button></section>';box.querySelector('#facadeRetry').onclick=async e=>{const button=e.currentTarget;button.disabled=true;button.textContent='Carregando galeria…';await loadPublicData();if(box.contains(button)){button.disabled=false;button.textContent='Tentar novamente';}};return;}let draft=readFacadeSettings(),busy=false;box.innerHTML=`<section class="panel facade-admin"><div class="panel-head"><div><h2>Fachada e capa principal do site</h2><p class="check-note">Adicione suas fotos de fachada e escolha qual abre o carrossel da página inicial.</p></div></div><h3>Prévia da capa</h3><img class="facade-current" id="facadePreview" alt="Prévia da capa"><div class="facade-actions"><label class="field"><span>Adicionar fotos da fachada</span><input id="facadeUpload" type="file" accept="image/jpeg,image/png,image/webp" multiple></label></div><p class="check-note" id="facadeCount"></p><div class="admin-gallery" id="facadeGallery"></div><div class="facade-actions"><button type="button" class="dark-action" id="facadeSave">Salvar capa e galeria</button><button type="button" class="subtle-btn" id="facadeReset">Usar capa original</button></div><p class="check-note">Até 10 imagens contando a original. A capa selecionada abre o carrossel; todas as demais fotos passam automaticamente a cada 6,5 segundos. Fotos de até 4K (3840 px no maior lado), sem ampliar a resolução original; arquivos compatíveis são preservados e os demais otimizados em alta qualidade. Use imagens autorizadas.</p></section>`;const list=box.querySelector('#facadeGallery'),input=box.querySelector('#facadeUpload'),save=box.querySelector('#facadeSave');function draw(){box.querySelector('#facadePreview').src=facadeCover(draft).src;box.querySelector('#facadeCount').textContent=facadeItems(draft).length+' / 10 fotos · escolha a capa e salve';list.innerHTML=facadeItems(draft).map(p=>`<div class="admin-gallery-card ${p.id===draft.cover?'is-cover':''}"><img src="${esc(p.src)}" alt="${esc(p.name)}"><div class="photo-caption">${p.id===draft.cover?'Capa atual · ':''}${esc(p.name)}</div><div class="photo-actions">${p.id===draft.cover?'':`<button type="button" class="subtle-btn" data-facade-cover="${esc(p.id)}">Definir como capa</button>`}${p.id==='original'?'':`<button type="button" class="subtle-btn danger" data-facade-remove="${esc(p.id)}">Remover</button>`}</div></div>`).join('');}list.onclick=e=>{const b=e.target.closest('button');if(!b||busy)return;if(b.dataset.facadeCover)draft.cover=b.dataset.facadeCover;if(b.dataset.facadeRemove){draft.photos=draft.photos.filter(p=>p.id!==b.dataset.facadeRemove);if(draft.cover===b.dataset.facadeRemove)draft.cover='original';}draw();};input.onchange=async()=>{if(busy)return;const files=[...input.files];if(!files.length)return;busy=true;input.disabled=save.disabled=true;try{if(files.length+draft.photos.length>9)throw Error('Limite de 10 fotos contando a original.');const batch=[];for(const f of files)batch.push(await readFacadeFile(f));draft.photos.push(...batch);draw();}catch(e){toast(e.message||'Falha ao carregar as fotos.');}finally{busy=false;input.disabled=save.disabled=false;input.value='';}};save.onclick=async()=>{if(busy)return;busy=true;save.disabled=true;await saveFacade(draft);busy=false;save.disabled=false};box.querySelector('#facadeReset').onclick=()=>{if(!busy){draft.cover='original';draw();}};draw();}
 applyFacade();

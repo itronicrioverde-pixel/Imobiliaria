@@ -160,6 +160,73 @@ try {
   await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 3, null, { timeout: 20000 });
   ok('foto nova da fachada aparece no carrossel para o visitante');
 
+  // 7b) Imagem real em 4K acima do limite de um documento: upload, capa e leitura pública.
+  // JPEG válido de 3840 x 2160, com segmentos COM de tamanho controlado.
+  // Os segmentos testam o limite de transporte sem depender da compressão do navegador.
+  const jpeg4k = await admin.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 3840; canvas.height = 2160;
+    const ctx = canvas.getContext('2d');
+    const gradient = ctx.createLinearGradient(0,0,3840,2160);
+    gradient.addColorStop(0,'#455e75'); gradient.addColorStop(1,'#c49d65');
+    ctx.fillStyle = gradient; ctx.fillRect(0,0,3840,2160);
+    for(let y=0;y<2160;y+=24) for(let x=0;x<3840;x+=24){
+      ctx.fillStyle = (x+y)%48===0?'rgba(255,255,255,.12)':'rgba(0,0,0,.12)';
+      ctx.fillRect(x,y,12,12);
+    }
+    return canvas.toDataURL('image/jpeg',.95);
+  });
+  const jpeg = Buffer.from(jpeg4k.split(',')[1],'base64');
+  if(jpeg[0]!==0xff||jpeg[1]!==0xd8||jpeg.length>2300000)throw Error('JPEG de teste inválido.');
+  const segments=[];
+  let size=jpeg.length;
+  while(size<1600000){
+    const count=Math.min(60000,1600000-size-4);
+    if(count<=0)break;
+    const part=Buffer.alloc(count+4,0x41);
+    part[0]=0xff;part[1]=0xfe;part.writeUInt16BE(count+2,2);
+    segments.push(part);size+=part.length;
+  }
+  const fixture=Buffer.concat([jpeg.subarray(0,2),...segments,jpeg.subarray(2)]);
+  const large4k='data:image/jpeg;base64,'+fixture.toString('base64');
+  if(fixture.length<1200000||fixture.length>2600000)throw Error('Tamanho incorreto do JPEG de teste.');
+  await admin.setInputFiles('#facadeUpload', {
+    name: 'teste-fachada-4k.jpg', mimeType: 'image/jpeg',
+    buffer: Buffer.from(large4k.split(',')[1], 'base64'),
+  });
+  await admin.locator('#facadeCount', { hasText: '4 / 10' }).waitFor({ timeout: 20000 });
+  const largeCard = admin.locator('.admin-gallery-card', { hasText: 'teste-fachada-4k.jpg' });
+  await largeCard.locator('[data-facade-cover]').click();
+  const saveFacadeAndConfirm = async () => {
+    // O toast anterior dura 3,5 s: não confundir confirmação antiga com nova gravação.
+    await admin.locator('#toast').waitFor({ state: 'hidden', timeout: 10000 });
+    await admin.click('#facadeSave');
+    await expectToast(admin, 'Capa e galeria salvas');
+    await admin.waitForFunction(() => !document.querySelector('#facadeSave').disabled);
+  };
+  const previewSrc = await admin.locator('#facadePreview').getAttribute('src');
+  if (previewSrc !== large4k) throw Error('A imagem compatível foi alterada na prévia: ' + JSON.stringify({input:large4k.length,preview:previewSrc?.length,type:previewSrc?.slice(0,30)}));
+  await saveFacadeAndConfirm();
+  await visitor2.reload();
+  await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 4, null, { timeout: 30000 });
+  const loaded = await visitor2.locator('#inicio .hero-media img').first().evaluate(async img => {
+    await img.decode();
+    return {src: img.getAttribute('src'), width:img.naturalWidth,height:img.naturalHeight,alt:img.alt};
+  });
+  if(loaded.src!==large4k || loaded.width!==3840 || loaded.height!==2160) throw Error('A capa publicada diverge do original: '+JSON.stringify({size:loaded.src?.length,width:loaded.width,height:loaded.height,alt:loaded.alt,expected:large4k.length}));
+  ok('fachada 4K acima de 1 MiB em Base64 salva e reconstruída byte a byte para o visitante');
+  await admin.reload();
+  await admin.locator('#adminView').waitFor({ state: 'visible', timeout: 20000 });
+  await admin.click('[data-view="facades"]');
+  await admin.locator('#facadeCount', { hasText: '4 / 10' }).waitFor({ timeout: 20000 });
+  const restored = admin.locator('.admin-gallery-card', { hasText: 'teste-fachada-4k.jpg' });
+  if (!(await restored.getAttribute('class')).includes('is-cover')) throw Error('A capa não persistiu após recarregar.');
+  await restored.locator('[data-facade-remove]').click();
+  await saveFacadeAndConfirm();
+  await visitor2.reload();
+  await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 3, null, { timeout: 20000 });
+  ok('capa 4K persistiu após recarga e remoção preservou as outras fotos');
+
   // 8) Sair do painel.
   await admin.click('#logoutBtn');
   await expectToast(admin, 'Você saiu');
