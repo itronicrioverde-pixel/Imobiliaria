@@ -373,3 +373,27 @@ html{scroll-behavior:auto}
 .listing-photo-btn .photo-count{z-index:2;}
 .listing-gallery-thumbs img{object-fit:contain;background:#e9eeeb;}
 @media(max-width:600px){.photo-frame-preview.vertical{aspect-ratio:3/4;}}
+
+/* Organiza as unidades por empreendimento, preservando as categorias gerais. */
+.launch-grid.grouped-properties{display:flex;flex-direction:column;gap:28px;max-width:none;}
+.property-development-group{width:100%;min-width:0;}
+.property-development-head{display:flex;align-items:baseline;gap:12px;justify-content:space-between;border-bottom:1px solid #dbe3dd;padding:0 0 10px;margin-bottom:14px;}
+.property-development-head h3{margin:0;font-size:clamp(19px,2vw,25px);font-weight:650;color:#20372b;}
+.property-development-head>span{color:#65746c;font-size:13px;white-space:nowrap;}
+.property-development-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;align-items:stretch;}
+.opp-grid .property-development-grid .launch-card{max-width:none;}
+.property-development-grid .launch-card .launch-info{flex:1;}
+.property-development-grid .launch-card .wa-interest{margin-top:auto;align-self:flex-start;}
+.photo-frame-directions{position:absolute;inset:7px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);pointer-events:none;align-items:center;justify-items:center;z-index:3;}
+.photo-frame-directions button{pointer-events:auto;width:32px;height:32px;min-height:32px;border:1px solid #ffffffb3;border-radius:50%;background:#182a24d9;color:#fff;font-size:20px;line-height:1;display:grid;place-items:center;padding:0;box-shadow:0 2px 8px #0003;cursor:pointer;}
+.photo-frame-directions button:focus-visible{outline:2px solid #fff;outline-offset:2px;}
+.photo-frame-directions [data-frame-move=up]{grid-area:1/2;align-self:start;}
+.photo-frame-directions [data-frame-move=down]{grid-area:3/2;align-self:end;}
+.photo-frame-directions [data-frame-move=left]{grid-area:2/1;justify-self:start;}
+.photo-frame-directions [data-frame-move=right]{grid-area:2/3;justify-self:end;}
+.photo-frame-preview.is-movable{cursor:grab;touch-action:none;}
+.photo-frame-preview.is-movable:active{cursor:grabbing;}
+.photo-frame-preview img{user-select:none;-webkit-user-drag:none;}
+@media(max-width:1000px){.property-development-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
+@media(max-width:720px){.property-development-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}.launch-grid.grouped-properties{gap:20px;}}
+@media(max-width:420px){.property-development-grid{grid-template-columns:minmax(0,1fr);}.photo-frame-directions button{width:29px;height:29px;min-height:29px;}}
