@@ -197,6 +197,11 @@ const safeVideos = list => (Array.isArray(list) ? list : [])
   .filter(v => v && v.kind !== 'local' && typeof v.url === 'string')
   .map(v => ({ id: String(v.id), title: String(v.title || 'Vídeo').slice(0, 100), kind: String(v.kind), url: v.url }));
 
+const safePhotoFrames = (frames, count) => Array.from({length:Math.min(10,count)},(_,i)=>{
+  const v=Array.isArray(frames)?frames[i]||{}:{};
+  const num=(x,f,min,max)=>typeof x==='number'&&Number.isFinite(x)?Math.min(max,Math.max(min,x)):f;
+  return {fit:v.fit==='cover'?'cover':'contain',x:num(v.x,50,0,100),y:num(v.y,50,0,100),zoom:num(v.zoom,1,1,2)};
+});
 export async function syncListing(r, photos, publish) {
   const owner = 'listing:' + r.id;
   await replacePhotos(owner, photos, publish);
@@ -213,6 +218,7 @@ export async function syncListing(r, photos, publish) {
   data.featured = r.featured === true;
   data.cover = photos[0] || '';
   data.photoCount = photos.length;
+  data.photoFrames = safePhotoFrames(r.photoFrames, photos.length);
   data.publicVideos = safeVideos(r.publicVideos);
   data.updatedAt = serverTimestamp();
   await setDoc(doc(db, 'publicListings', r.id), data);
@@ -233,7 +239,7 @@ export async function saveOffer(o, photos) {
     title: String(o.title || '').slice(0, 100), type: String(o.type || ''), district: String(o.district || '').slice(0, 120),
     price: String(o.price || ''), condition: String(o.condition || '').slice(0, 140),
     description: String(o.description || '').slice(0, 1500), published: o.published === true,
-    cover: photos[0] || '', photoCount: photos.length, publicVideos: safeVideos(o.publicVideos),
+    cover: photos[0] || '', photoCount: photos.length, photoFrames: safePhotoFrames(o.photoFrames, photos.length), publicVideos: safeVideos(o.publicVideos),
     updatedAt: serverTimestamp(),
   });
 }
