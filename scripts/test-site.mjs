@@ -161,32 +161,35 @@ try {
   ok('foto nova da fachada aparece no carrossel para o visitante');
 
   // 7b) Imagem real em 4K acima do limite de um documento: upload, capa e leitura pública.
-  // Uma textura determinística, sem dependência de imagens externas.
-  const large4k = await admin.evaluate(() => {
+  // JPEG válido de 3840 x 2160, com segmentos COM de tamanho controlado.
+  // Os segmentos testam o limite de transporte sem depender da compressão do navegador.
+  const jpeg4k = await admin.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 3840; canvas.height = 2160;
     const ctx = canvas.getContext('2d');
-    const pixels = ctx.createImageData(canvas.width, canvas.height);
-    let seed = 1234567;
-    for (let y = 0; y < canvas.height; y += 2) {
-      for (let x = 0; x < canvas.width; x += 2) {
-        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
-          const i = ((y + dy) * canvas.width + x + dx) * 4;
-          pixels.data[i] = seed >>> 24;
-          pixels.data[i+1] = (seed >>> 16) & 255;
-          pixels.data[i+2] = (seed >>> 8) & 255;
-          pixels.data[i+3] = 255;
-        }
-      }
+    const gradient = ctx.createLinearGradient(0,0,3840,2160);
+    gradient.addColorStop(0,'#455e75'); gradient.addColorStop(1,'#c49d65');
+    ctx.fillStyle = gradient; ctx.fillRect(0,0,3840,2160);
+    for(let y=0;y<2160;y+=24) for(let x=0;x<3840;x+=24){
+      ctx.fillStyle = (x+y)%48===0?'rgba(255,255,255,.12)':'rgba(0,0,0,.12)';
+      ctx.fillRect(x,y,12,12);
     }
-    ctx.putImageData(pixels,0,0);
-    for (const quality of [.92,.85,.75,.65,.55,.45,.35]) {
-      const src = canvas.toDataURL('image/jpeg', quality);
-      if (src.length > 1450000 && src.length < 3200000) return src;
-    }
-    throw Error('Não gerou uma foto de teste no intervalo necessário.');
+    return canvas.toDataURL('image/jpeg',.95);
   });
+  const jpeg = Buffer.from(jpeg4k.split(',')[1],'base64');
+  if(jpeg[0]!==0xff||jpeg[1]!==0xd8||jpeg.length>2300000)throw Error('JPEG de teste inválido.');
+  const segments=[];
+  let size=jpeg.length;
+  while(size<1600000){
+    const count=Math.min(60000,1600000-size-4);
+    if(count<=0)break;
+    const part=Buffer.alloc(count+4,0x41);
+    part[0]=0xff;part[1]=0xfe;part.writeUInt16BE(count+2,2);
+    segments.push(part);size+=part.length;
+  }
+  const fixture=Buffer.concat([jpeg.subarray(0,2),...segments,jpeg.subarray(2)]);
+  const large4k='data:image/jpeg;base64,'+fixture.toString('base64');
+  if(fixture.length<1200000||fixture.length>2600000)throw Error('Tamanho incorreto do JPEG de teste.');
   await admin.setInputFiles('#facadeUpload', {
     name: 'teste-fachada-4k.jpg', mimeType: 'image/jpeg',
     buffer: Buffer.from(large4k.split(',')[1], 'base64'),
