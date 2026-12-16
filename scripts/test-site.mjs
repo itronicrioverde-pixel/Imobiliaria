@@ -107,6 +107,13 @@ try {
   await admin.locator('#detailForm').waitFor();
   await admin.setInputFiles('#detailForm [data-gallery-upload]', PHOTO);
   await admin.locator('#detailForm [data-gallery-count]', { hasText: '1 / 10' }).waitFor({ timeout: 20000 });
+  const originalListingPhoto=await admin.locator('#detailForm .photo-frame-thumbnail img').getAttribute('src');
+  await admin.click('#detailForm [data-gadjust="0"]');
+  await admin.selectOption('#detailForm [data-frame-fit]','cover');
+  await admin.locator('#detailForm [data-frame-y]').fill('15');
+  await admin.locator('#detailForm [data-frame-zoom]').fill('1.25');
+  await admin.click('#detailForm [data-frame-apply]');
+  if(await admin.locator('#detailForm .photo-frame-thumbnail img').getAttribute('src')!==originalListingPhoto)throw Error('Ajuste modificou o arquivo da foto.');
   await admin.check('#detailForm [name=listingPublished]');
   await admin.check('#detailForm [name=featured]');
   await admin.click('#detailForm [type=submit]');
@@ -122,10 +129,15 @@ try {
   const pageText = await visitor2.locator('body').innerText();
   for (const secret of ['Fulano', '98888', '7777']) if (pageText.includes(secret)) throw new Error('Dado pessoal apareceu na página: ' + secret);
   await shot(visitor2, '03-visitante-portfolio');
+  const framed=await visitor2.locator('#allGrid [data-listing-gallery] img').first().evaluate(img=>({fit:img.style.objectFit,position:img.style.objectPosition,zoom:img.style.transform,src:img.getAttribute('src')}));
+  if(framed.fit!=='cover'||framed.position!=='50% 15%'||framed.zoom!=='scale(1.25)'||framed.src!==originalListingPhoto)throw Error('Enquadramento não persistiu no anúncio.');
+  ok('ajuste de posição e zoom publicado sem modificar o arquivo');
   await visitor2.click('#allGrid [data-listing-gallery]');
   const img = visitor2.locator('#listingGalleryImage');
   await img.waitFor({ timeout: 20000 });
   if (!(await img.getAttribute('src')).startsWith('data:image/jpeg')) throw new Error('Foto não carregou.');
+  if(await img.getAttribute('src')!==originalListingPhoto||await img.evaluate(el=>getComputedStyle(el).objectFit)!=='contain')throw Error('Galeria ampliada não preservou a foto inteira.');
+  ok('galeria ampliada mostra a imagem integral, mesmo com capa recortada');
   const facts = await visitor2.locator('#listingGalleryContent').innerText();
   for (const t of ['Residencial Teste Vitrine', '360 m²', 'Sem mobília', 'Condomínio R$', 'IPTU R$']) if (!facts.includes(t)) throw new Error('Faltou na vitrine: ' + t);
   await shot(visitor2, '04-visitante-detalhes');
@@ -141,13 +153,18 @@ try {
   await admin.fill('#offerForm [name=title]', 'Lote de teste no Green Park');
   await admin.setInputFiles('#offerForm [data-gallery-upload]', PHOTO);
   await admin.locator('#offerForm [data-gallery-count]', { hasText: '1 / 10' }).waitFor({ timeout: 20000 });
+  await admin.click('#offerForm [data-gadjust="0"]');
+  await admin.selectOption('#offerForm [data-frame-fit]','contain');
+  await admin.click('#offerForm [data-frame-apply]');
   await admin.check('#offerForm [name=published]');
   await admin.click('#offerForm [type=submit]');
   await expectToast(admin, 'Oportunidade salva');
   await visitor2.goto(BASE + '#oportunidades');
   await visitor2.reload();
   await visitor2.locator('#oppGrid', { hasText: 'Lote de teste no Green Park' }).waitFor({ timeout: 20000 });
-  ok('oportunidade criada no painel aparece para o visitante');
+  const offered=visitor2.locator('#oppGrid .launch-card',{hasText:'Lote de teste no Green Park'}).locator('.listing-photo-btn img');
+  if(await offered.evaluate(el=>el.style.objectFit)!=='contain')throw Error('Foto inteira não aplicada na oportunidade.');
+  ok('oportunidade criada no painel aparece para o visitante com foto inteira');
 
   // 7) Fachada: nova foto vai para o carrossel de todos.
   await admin.click('[data-view="facades"]');
