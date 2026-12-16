@@ -70,6 +70,17 @@ try {
   await check('admin publica imóvel sem dados pessoais', assertSucceeds(setDoc(doc(admin, 'publicListings', leadId), listing)));
   await check('visitante vê a vitrine', assertSucceeds(getDocs(collection(visitor, 'publicListings'))));
 
+  const extendedListing={...listing,builder:'Construtora Teste',publicFeatures:'Área de lazer',publicAddress:'Avenida Teste',publicNumber:'100',publicCep:'75912-500',publicUnit:'Andar 4',publicBalance:'100000',publicInstallment:'1500'};
+  await check('endereço exato exige autorização específica',assertFails(setDoc(doc(admin,'publicListings',leadId),{...listing,publicAddress:'Avenida Teste'})));
+  await check('unidade exige autorização específica',assertFails(setDoc(doc(admin,'publicListings',leadId),{...listing,publicUnit:'Andar 4'})));
+  await check('saldo exige autorização específica',assertFails(setDoc(doc(admin,'publicListings',leadId),{...listing,publicBalance:'100000'})));
+  await assertSucceeds(updateDoc(doc(admin,'incomingLeads',leadId),{'record.publicLocationConsent':true,'record.publicUnitConsent':true,'record.publicTermsConsent':true}));
+  await check('ADMIN publica detalhes adicionais autorizados',assertSucceeds(setDoc(doc(admin,'publicListings',leadId),extendedListing)));
+  await check('dados privados continuam proibidos',assertFails(setDoc(doc(admin,'publicListings',leadId),{...extendedListing,notes:'interno',email:'cliente@example.com'})));
+  await check('visitante não consegue ler a ficha privada',assertFails(getDoc(doc(visitor,'incomingLeads',leadId))));
+  await assertSucceeds(updateDoc(doc(admin,'incomingLeads',leadId),{'record.publicLocationConsent':false,'record.publicUnitConsent':false,'record.publicTermsConsent':false}));
+  await check('ADMIN pode retirar detalhes adicionais',assertSucceeds(setDoc(doc(admin,'publicListings',leadId),listing)));
+
   console.log('Fotos e oportunidades:');
   await assertSucceeds(setDoc(doc(admin, 'photos', 'pub'), { owner: 'listing:1', public: true, src: 'x', order: 0 }));
   await assertSucceeds(setDoc(doc(admin, 'photos', 'priv'), { owner: 'listing:2', public: false, src: 'y', order: 0 }));

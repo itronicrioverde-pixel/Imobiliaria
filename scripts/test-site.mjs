@@ -119,6 +119,12 @@ try {
   await admin.locator('#detailForm [data-frame-zoom]').fill('1.25');
   await admin.click('#detailForm [data-frame-apply]');
   if(await admin.locator('#detailForm .photo-frame-thumbnail img').getAttribute('src')!==originalListingPhoto)throw Error('Ajuste modificou o arquivo da foto.');
+  await admin.locator('#detailForm details',{hasText:'Localização e tipo'}).locator('summary').click();
+  await admin.fill('#detailForm [name=address]','Avenida Teste');
+  await admin.fill('#detailForm [name=number]','100');
+  await admin.fill('#detailForm [name=cep]','75912-500');
+  await admin.check('#detailForm [name=publicLocationConsent]');
+  await admin.fill('#detailForm [name=publicFeatures]','Área de lazer e acabamento de teste');
   await admin.check('#detailForm [name=listingPublished]');
   await admin.check('#detailForm [name=featured]');
   await admin.click('#detailForm [type=submit]');
@@ -144,7 +150,12 @@ try {
   if(await img.getAttribute('src')!==originalListingPhoto||await img.evaluate(el=>getComputedStyle(el).objectFit)!=='contain')throw Error('Galeria ampliada não preservou a foto inteira.');
   ok('galeria ampliada mostra a imagem integral, mesmo com capa recortada');
   const facts = await visitor2.locator('#listingGalleryContent').innerText();
-  for (const t of ['Residencial Teste Vitrine', '360 m²', 'Sem mobília', 'Condomínio R$', 'IPTU R$']) if (!facts.includes(t)) throw new Error('Faltou na vitrine: ' + t);
+  for (const t of ['Residencial Teste Vitrine', '360 m²', 'Sem mobília', 'Condomínio', 'IPTU', 'Localização', 'Avenida Teste, 100', '75912-500', 'Área de lazer e acabamento de teste']) if (!facts.includes(t)) throw new Error('Faltou na vitrine: ' + t);
+  for (const secret of ['Fulano','98888','7777']) if(facts.includes(secret))throw Error('Dado privado na ficha pública: '+secret);
+  ok('ficha pública mostra endereço autorizado, CEP e diferenciais sem dados pessoais');
+  const reference=await visitor2.evaluate(()=>publicPropertyDetails({type:'Apartamento',city:'Rio Verde',development:'Seven Europa',district:'Jardim Europa',address:'Endereço particular não autorizado',cep:'00000-000',phone:'Telefone privado',name:'Nome privado',balance:'999999'},true));
+  if(!reference.includes('Avenida Alfredo Leão de Moraes')||!reference.includes('75912-500')||!reference.includes('referência')||['Endereço particular não autorizado','00000-000','Telefone privado','Nome privado','999999'].some(x=>reference.includes(x)))throw Error('Referência pública do empreendimento incorreta ou vazamento de campo privado.');
+  ok('referência pública do empreendimento não usa endereço ou dados pessoais privados');
   await shot(visitor2, '04-visitante-detalhes');
   ok('visitante vê o imóvel com foto, sem nome e sem telefone do dono');
   await visitor2.keyboard.press('Escape');
