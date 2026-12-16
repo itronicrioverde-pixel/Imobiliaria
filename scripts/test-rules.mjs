@@ -69,6 +69,18 @@ try {
   await check('admin salva configuração', assertSucceeds(setDoc(doc(admin, 'config', 'site'), { projectVisibility: { duo: true } }, { merge: true })));
   await check('pasta desconhecida fica fechada', assertFails(getDocs(collection(admin, 'qualquerCoisa'))));
 
+  console.log('Catálogo geográfico público:');
+  const geo = {kind:'development',name:'Empreendimento de teste',district:'Jardim Europa',address:'Rua de teste',cep:'75912-500',builder:'',source:'https://example.com/catalogo',status:'confirmed',updatedAt:serverTimestamp()};
+  const geoRef = ctx => doc(ctx,'geoCatalog','development-empreendimentodeteste');
+  await check('admin cria endereço de referência', assertSucceeds(setDoc(geoRef(admin),geo)));
+  await check('visitante lê catálogo geográfico', assertSucceeds(getDocs(collection(visitor,'geoCatalog'))));
+  await check('visitante NÃO edita catálogo', assertFails(setDoc(geoRef(visitor),geo)));
+  await check('outro usuário NÃO edita catálogo', assertFails(setDoc(geoRef(stranger),geo)));
+  await check('catálogo NÃO aceita campos pessoais', assertFails(setDoc(geoRef(admin),{...geo,phone:'64999999999'})));
+  await check('catálogo NÃO confirma fonte ausente', assertFails(setDoc(geoRef(admin),{...geo,source:''})));
+  await check('catálogo NÃO aceita CEP inválido', assertFails(setDoc(geoRef(admin),{...geo,cep:'759'})));
+  await check('admin exclui revisão', assertSucceeds(deleteDoc(geoRef(admin))));
+
   console.log(`\nRegras verificadas: ${ok} testes passaram.`);
 } finally {
   await env.cleanup();
