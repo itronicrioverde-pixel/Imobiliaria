@@ -92,6 +92,10 @@ export async function sendLead(form, pendingId = '') {
     details[field] = String(value).slice(0, field === 'notes' || field === 'features' ? 2000 : 200);
   }
   details.publicConsent = form.publicConsent === true;
+  if (goal === 'comprar' && form.waitingProperty === true) {
+    await auth.authStateReady();
+    if(auth.currentUser?.email===ADMIN_EMAIL) details.waitingProperty = true;
+  }
   if (pendingId) details.origin = 'Pré-captação convertida pelo corretor';
   const detailsJson = JSON.stringify(details);
   if (new TextEncoder().encode(detailsJson).length > 16000) {
