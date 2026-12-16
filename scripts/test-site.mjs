@@ -183,7 +183,7 @@ try {
     ctx.putImageData(pixels,0,0);
     for (const quality of [.92,.85,.75,.65,.55,.45,.35]) {
       const src = canvas.toDataURL('image/jpeg', quality);
-      if (src.length > 1450000 && src.length < 3400000) return src;
+      if (src.length > 1450000 && src.length < 3200000) return src;
     }
     throw Error('Não gerou uma foto de teste no intervalo necessário.');
   });
@@ -194,13 +194,23 @@ try {
   await admin.locator('#facadeCount', { hasText: '4 / 10' }).waitFor({ timeout: 20000 });
   const largeCard = admin.locator('.admin-gallery-card', { hasText: 'teste-fachada-4k.jpg' });
   await largeCard.locator('[data-facade-cover]').click();
-  await admin.click('#facadeSave');
-  await expectToast(admin, 'Capa e galeria salvas');
+  const saveFacadeAndConfirm = async () => {
+    // O toast anterior dura 3,5 s: não confundir confirmação antiga com nova gravação.
+    await admin.locator('#toast').waitFor({ state: 'hidden', timeout: 10000 });
+    await admin.click('#facadeSave');
+    await expectToast(admin, 'Capa e galeria salvas');
+    await admin.waitForFunction(() => !document.querySelector('#facadeSave').disabled);
+  };
+  const previewSrc = await admin.locator('#facadePreview').getAttribute('src');
+  if (previewSrc !== large4k) throw Error('A imagem compatível foi alterada na prévia: ' + JSON.stringify({input:large4k.length,preview:previewSrc?.length,type:previewSrc?.slice(0,30)}));
+  await saveFacadeAndConfirm();
   await visitor2.reload();
-  await visitor2.waitForFunction(src => {
-    const img = document.querySelector('#inicio .hero-media img');
-    return img?.src === src && img.complete && img.naturalWidth === 3840 && img.naturalHeight === 2160;
-  }, large4k, { timeout: 30000 });
+  await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 4, null, { timeout: 30000 });
+  const loaded = await visitor2.locator('#inicio .hero-media img').first().evaluate(async img => {
+    await img.decode();
+    return {src: img.getAttribute('src'), width:img.naturalWidth,height:img.naturalHeight,alt:img.alt};
+  });
+  if(loaded.src!==large4k || loaded.width!==3840 || loaded.height!==2160) throw Error('A capa publicada diverge do original: '+JSON.stringify({size:loaded.src?.length,width:loaded.width,height:loaded.height,alt:loaded.alt,expected:large4k.length}));
   ok('fachada 4K acima de 1 MiB em Base64 salva e reconstruída byte a byte para o visitante');
   await admin.reload();
   await admin.locator('#adminView').waitFor({ state: 'visible', timeout: 20000 });
@@ -209,8 +219,7 @@ try {
   const restored = admin.locator('.admin-gallery-card', { hasText: 'teste-fachada-4k.jpg' });
   if (!(await restored.getAttribute('class')).includes('is-cover')) throw Error('A capa não persistiu após recarregar.');
   await restored.locator('[data-facade-remove]').click();
-  await admin.click('#facadeSave');
-  await expectToast(admin, 'Capa e galeria salvas');
+  await saveFacadeAndConfirm();
   await visitor2.reload();
   await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 3, null, { timeout: 20000 });
   ok('capa 4K persistiu após recarga e remoção preservou as outras fotos');
