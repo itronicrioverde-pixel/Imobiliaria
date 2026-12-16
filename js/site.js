@@ -562,7 +562,10 @@ function publicPropertyDetails(r,capture){
   const section=(title,rows)=>{const visible=rows.filter(([,v])=>present(v));return visible.length?`<section class="property-detail-section"><h3>${esc(title)}</h3><dl class="property-detail-grid">${visible.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl></section>`:'';};
   const city=r.city||'Rio Verde';
   const street=[r.publicAddress,r.publicNumber].filter(present).join(', ');
+  // Só consulta referências públicas do catálogo estático, nunca o endereço privado do cliente.
+  const ref=!street&&!r.publicCep&&cityIsRV(city)&&r.development?knownAddress({name:r.development}):null;
   const location=[['Empreendimento',r.development],['Bairro',r.district],['Cidade',city],['Endereço',street],['CEP',r.publicCep],['Quadra',r.publicBlock],['Lote',r.publicLot],['Andar / unidade',r.publicUnit]];
+  if(ref&&ref.address&&ref.cep){location.push(['Endereço de referência do empreendimento',ref.address],['CEP de referência',ref.cep],['Observação de localização',ref.note||'Endereço do empreendimento em fonte pública; confirme o acesso.']);}
   const specs=[['Tipo de imóvel',r.type],['Construtora / incorporadora',r.builder],['Área privativa / útil',number(r.area,' m²')],['Área total / terreno',number(r.landArea,' m²')],['Dormitórios',number(r.rooms)],['Suítes',number(r.suites)],['Banheiros',number(r.bathrooms)],['Salas',number(r.livingRooms)],['Cozinhas',number(r.kitchens)],['Lavanderias',number(r.laundries)],['Vagas',number(r.parking)],['Mobília',r.furnished],['Conservação',capture?r.condition:'']];
   const commercial=[['Valor anunciado',capture?listingPrice(r):offerMoney(r.price)],['Situação comercial',capture?r.financial:r.condition],['Aceita permuta',r.permuta],['Condomínio',amount(r.condoFee)?amount(r.condoFee)+'/mês':''],['IPTU',amount(r.iptu)?amount(r.iptu)+'/ano':'']];
   const progress=(paid,total)=>present(paid)&&present(total)?number(paid)+' de '+number(total):'';
