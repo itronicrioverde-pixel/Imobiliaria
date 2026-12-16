@@ -289,7 +289,7 @@ function extractVoiceFields(text,mode,city='Rio Verde'){
  const districts=locationCatalog('district',searchCity,false).filter(x=>(' '+t.replace(/[^\p{L}\p{N}]+/gu,' ')+' ').includes(' '+norm(x.name).replace(/[^\p{L}\p{N}]+/gu,' ')+' '));
  if(!out.district&&districts.length===1)out.district=districts[0].name;
  const amounts=raw.matchAll(/(?:(?<![\p{L}\p{N}])(?:orçamento(?: máximo)?|até|ágio|valor(?: do ágio)?|preço|quer)\s*[:\-]?\s*(?:de\s+)?|R\$\s*)(?:R\$\s*)?(\d+(?:[.,]\d+)*)(?:\s*(milhões|milhão|mil)\b)?/giu);
- const values=[...new Set([...amounts].map(m=>voiceMoney(m[1]+(m[2]?' '+m[2]:''))).filter(Boolean))];if(values.length===1)out.value=values[0];
+ const values=[...new Set([...amounts].filter(m=>m[2]||/R\$|orçamento|valor|preço|ágio/i.test(m[0])||Number(m[1].replace(/[.,]/g,''))>=10000).map(m=>voiceMoney(m[1]+(m[2]?' '+m[2]:''))).filter(Boolean))];if(values.length===1)out.value=values[0];
  if(mode==='seller'){
   if(/\bagio\b/.test(t)&&!/\b(?:sem|nao tem|nao e)\s+agio\b/.test(t))out.financial='Ágio / cessão de direitos';else if(/\bquitad[oa]\b/.test(t)&&!/\bnao\s+(?:esta\s+)?quitad[oa]\b/.test(t))out.financial='Quitado';
   if(/\bnao\s+aceita\s+permuta\b/.test(t))out.permuta='Não';else if(/\baceita\s+permuta\b/.test(t))out.permuta='Sim';
