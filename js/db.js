@@ -71,7 +71,7 @@ const detailFields = [
   'block', 'lot', 'rooms', 'suites', 'bathrooms', 'livingRooms', 'kitchens',
   'laundries', 'parking', 'floor', 'occupancy', 'furnished', 'condition',
   'builder', 'area', 'landArea', 'features', 'financial', 'value', 'balance',
-  'installment', 'remaining', 'creditor', 'arrears', 'balanceDate', 'transfer',
+  'installment', 'remaining', 'installmentPaid', 'installmentTotal', 'balloonAmount', 'balloonPaid', 'balloonTotal', 'creditor', 'arrears', 'balanceDate', 'transfer',
   'correction', 'condoFee', 'iptu', 'docs', 'permuta', 'entry', 'payment',
   'objective', 'notes', 'relationship',
 ];
