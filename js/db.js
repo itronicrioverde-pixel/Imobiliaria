@@ -337,6 +337,25 @@ export async function saveFacades(items, cover) {
   }
 }
 
+/* -------------------------- Catálogo geográfico -------------------------- */
+// Apenas nomes e endereços públicos de referência; não enviar informações de clientes.
+export async function loadGeoCatalog() {
+  const snap = await getDocs(collection(db, 'geoCatalog'));
+  return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+}
+export async function saveGeoEntry(id, entry) {
+  await auth.authStateReady();
+  if (auth.currentUser?.email !== ADMIN_EMAIL) throw Error('Entre novamente no ADMIN.');
+  const fields = ['kind','name','district','address','cep','builder','source','status'];
+  const data = Object.fromEntries(fields.map(k => [k, String(entry[k] || '').trim()]));
+  await setDoc(doc(db, 'geoCatalog', id), { ...data, updatedAt: serverTimestamp() });
+}
+export async function deleteGeoEntry(id) {
+  await auth.authStateReady();
+  if (auth.currentUser?.email !== ADMIN_EMAIL) throw Error('Entre novamente no ADMIN.');
+  await deleteDoc(doc(db, 'geoCatalog', id));
+}
+
 /* ------------------------------ Dados públicos ------------------------------ */
 
 export async function loadPublic() {
