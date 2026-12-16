@@ -118,6 +118,7 @@ function leadFromDoc(snap) {
     history: [], nextDate: '', nextAction: '', commission: '',
     origin: String(x.source || '').startsWith('site') ? 'Site' : 'Cadastro manual',
     ...base,
+    registrationStatus: x.registrationStatus === 'Completo' ? 'Completo' : 'Incompleto',
     id: snap.id, name: x.name ?? base.name ?? '', phone: x.phone ?? base.phone ?? '', goal: x.goal ?? base.goal, created,
   };
 }
@@ -127,8 +128,19 @@ export async function loadLeads() {
   return snap.docs.map(leadFromDoc).sort((a, b) => String(b.created).localeCompare(String(a.created)));
 }
 
-const NOT_IN_RECORD = new Set(['id', 'created', 'publicPhotos', 'publicPhoto', 'photos', 'attachments', '_autoAddress']);
+const NOT_IN_RECORD = new Set(['id', 'created', 'publicPhotos', 'publicPhoto', 'photos', 'attachments', '_autoAddress', 'registrationStatus']);
 const clean = v => JSON.parse(JSON.stringify(v ?? null));
+
+// Alteração isolada: preserva os dados privados e não modifica a publicação.
+export async function setRegistrationStatus(id, status) {
+  await auth.authStateReady();
+  if (auth.currentUser?.email !== ADMIN_EMAIL || !['Completo', 'Incompleto'].includes(status)) {
+    throw Error('Status inválido ou acesso não autorizado.');
+  }
+  await updateDoc(doc(db, 'incomingLeads', id), {
+    registrationStatus: status, updatedAt: serverTimestamp(),
+  });
+}
 
 export async function saveLead(r) {
   const record = {};
