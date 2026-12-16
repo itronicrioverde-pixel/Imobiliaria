@@ -421,3 +421,16 @@ html{scroll-behavior:auto}
 @media(min-width:1800px){
  .property-development-group:not(.catalog-launch-group) .property-development-grid{grid-template-columns:repeat(6,minmax(0,1fr));}
 }
+
+/* Ficha pública completa do imóvel — sem dados privados. */
+.property-detail-sections{display:grid;gap:16px;margin:20px 0 14px;}
+.property-detail-section{padding:20px;background:#f7f9f7;border:1px solid #e3e9e4;border-radius:16px;min-width:0;}
+.property-detail-section h3{font-size:18px;line-height:1.3;margin:0 0 14px;color:#20372b;}
+.property-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px 18px;margin:0;}
+.property-detail-grid>div{min-width:0;overflow-wrap:anywhere;}
+.property-detail-grid dt{font-size:12px;color:#65746c;margin:0 0 4px;}
+.property-detail-grid dd{margin:0;font-size:14px;color:#1c3027;font-weight:550;line-height:1.5;}
+.public-privacy-options{margin:14px 0;padding:15px;background:#f7f9f7;border:1px solid #dfe7e1;border-radius:12px;}
+.public-privacy-options .checkbox-line{margin:10px 0;}
+@media(max-width:650px){.property-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}.property-detail-section{padding:14px;}}
+@media(max-width:340px){.property-detail-grid{grid-template-columns:minmax(0,1fr);}}
