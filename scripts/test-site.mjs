@@ -278,6 +278,34 @@ try {
   if(await visitor2.locator('#oppGrid [data-development-group="residencialtestevitrine"] .launch-card').count()!==2)throw Error('Rascunho duplicado apareceu publicamente.');
   ok('duplicação cria nova ficha privada, preserva proprietário e empreendimento e não copia fotos ou valores');
 
+  // Cadastro por voz: texto de teste, sem microfone real nem dados de clientes.
+  await admin.locator('[data-view="preCaptures"]').click();
+  await admin.locator('#preCaptureForm [data-voice-text]').fill('Nome: João Teste Voz. Terreno no Hamoa de 450 metros, quer 350 mil de ágio e aceita permuta. Preciso pegar o extrato.');
+  await admin.locator('#preCaptureForm [data-voice-analyze]').click();
+  if(await admin.locator('#preCaptureForm [name=name]').inputValue())throw Error('Ditado preencheu antes da revisão.');
+  await admin.locator('#preCaptureForm [data-voice-apply]').click();
+  if(await admin.locator('#preCaptureForm [name=name]').inputValue()!=='João Teste Voz')throw Error('Nome do ditado não aplicado.');
+  if(await admin.locator('#preCaptureForm [name=type]').inputValue()!=='Terreno ou lote')throw Error('Tipo do ditado não aplicado.');
+  if(await admin.locator('#preCaptureForm [name=financial]').inputValue()!=='Ágio / cessão de direitos')throw Error('Ágio não aplicado.');
+  if(await admin.locator('#preCaptureForm [name=landArea]').inputValue()!=='450')throw Error('Metragem não aplicada.');
+  if(await admin.locator('#preCaptureForm [name=permuta]').inputValue()!=='Sim')throw Error('Permuta não aplicada.');
+  await admin.locator('#preCaptureForm [type=submit]').click();
+  await expectToast(admin,'Pré-captação salva.');
+  await admin.locator('tr',{hasText:'João Teste Voz'}).locator('[data-edit-pre]').click();
+  if(await admin.locator('#preCaptureForm [name=value]').inputValue()!=='350.000,00')throw Error('Valor não persistiu no banco.');
+  await admin.locator('#cancelPreCapture').click();
+  ok('pré-captação por transcrição revisável salva os campos no Firestore');
+  await admin.locator('[data-view="waitingProperty"]').click();
+  await admin.locator('#addWaitingBuyer').click();
+  await admin.locator('#wizardForm [data-voice-text]').fill('Nome: Maria Teste Voz. Procura apartamento até 550 mil. Financiamento.');
+  await admin.locator('#wizardForm [data-voice-analyze]').click();
+  await admin.locator('#wizardForm [data-voice-apply]').click();
+  if(await admin.locator('#wizardForm [name=name]').inputValue()!=='Maria Teste Voz')throw Error('Compradora não preenchida.');
+  if(await admin.locator('#wizardForm [name=value]').inputValue()!=='550.000,00')throw Error('Orçamento não preenchido.');
+  if(await admin.locator('#wizardForm [name=payment]').inputValue()!=='Financiamento')throw Error('Pagamento não preenchido.');
+  await admin.locator('#wizard [data-close=flow]').click();
+  ok('comprador aguardando imóvel aceita sugestões revisadas do ditado');
+
   // 8) Sair do painel.
   await admin.click('#logoutBtn');
   await expectToast(admin, 'Você saiu');

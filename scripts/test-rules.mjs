@@ -55,6 +55,8 @@ try {
   await check('outro usuário NÃO lista pré-captações',assertFails(getDocs(collection(stranger,'preCaptures'))));
   await check('admin lista pré-captações',assertSucceeds(getDocs(collection(admin,'preCaptures'))));
   await check('admin altera situação',assertSucceeds(updateDoc(doc(admin,'preCaptures',pendingId),{status:'Agendado',updatedAt:serverTimestamp()})));
+  await check('admin salva dados financeiros opcionais',assertSucceeds(updateDoc(doc(admin,'preCaptures',pendingId),{value:'350000',financial:'Ágio / cessão de direitos',landArea:'450',permuta:'Sim',updatedAt:serverTimestamp()})));
+  await check('visitante não altera dados de pré-captação',assertFails(updateDoc(doc(visitor,'preCaptures',pendingId),{value:'1',updatedAt:serverTimestamp()})));
   await check('status inválido é recusado',assertFails(updateDoc(doc(admin,'preCaptures',pendingId),{status:'Inválido',updatedAt:serverTimestamp()})));
   await check('admin remove pré-captação',assertSucceeds(deleteDoc(doc(admin,'preCaptures',pendingId))));
 

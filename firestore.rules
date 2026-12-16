@@ -46,13 +46,17 @@ service cloud.firestore {
     match /preCaptures/{pendingId} {
       allow read, delete: if isAdmin();
       allow create, update: if isAdmin()
-        && request.resource.data.keys().hasOnly(['name','phone','type','city','district','development','nextDate','notes','status','createdAt','updatedAt'])
+        && request.resource.data.keys().hasOnly(['name','phone','type','city','district','development','value','financial','landArea','permuta','nextDate','notes','status','createdAt','updatedAt'])
         && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 120
         && request.resource.data.phone is string && request.resource.data.phone.size() <= 22
         && request.resource.data.type is string && request.resource.data.type.size() <= 80
         && request.resource.data.city is string && request.resource.data.city.size() <= 120
         && request.resource.data.district is string && request.resource.data.district.size() <= 120
         && request.resource.data.development is string && request.resource.data.development.size() <= 120
+        && (!('value' in request.resource.data) || (request.resource.data.value is string && request.resource.data.value.size() <= 30))
+        && (!('landArea' in request.resource.data) || (request.resource.data.landArea is string && request.resource.data.landArea.size() <= 30))
+        && (!('financial' in request.resource.data) || request.resource.data.financial in ['','Quitado','Ágio / cessão de direitos','Financiado / saldo devedor','Parcelado com construtora','A confirmar'])
+        && (!('permuta' in request.resource.data) || request.resource.data.permuta in ['','Sim','Não'])
         && request.resource.data.nextDate is string && request.resource.data.nextDate.size() <= 10
         && request.resource.data.notes is string && request.resource.data.notes.size() <= 2000
         && request.resource.data.status in ['A contatar','Aguardando informações','Agendado']
