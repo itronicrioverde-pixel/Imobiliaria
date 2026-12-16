@@ -397,3 +397,27 @@ html{scroll-behavior:auto}
 @media(max-width:1000px){.property-development-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
 @media(max-width:720px){.property-development-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}.launch-grid.grouped-properties{gap:20px;}}
 @media(max-width:420px){.property-development-grid{grid-template-columns:minmax(0,1fr);}.photo-frame-directions button{width:29px;height:29px;min-height:29px;}}
+
+
+/* Vitrine compacta por empreendimento */
+@media(min-width:721px){
+ .property-development-group:not(.catalog-launch-group) .property-development-grid{gap:14px;}
+ .property-development-group:not(.catalog-launch-group) .launch-card{border-radius:17px;}
+ .property-development-group:not(.catalog-launch-group) .launch-photo{aspect-ratio:4/3;}
+ .property-development-group:not(.catalog-launch-group) .launch-card .launch-info{padding:14px;gap:6px;}
+ .property-development-group:not(.catalog-launch-group) .launch-info strong{font-size:18px;line-height:1.25;overflow-wrap:anywhere;}
+ .property-development-group:not(.catalog-launch-group) .launch-info .opp-price{font-size:21px;line-height:1.25;font-weight:650;color:#244b3c;overflow-wrap:anywhere;}
+ .property-development-group:not(.catalog-launch-group) .launch-info small{font-size:11px;line-height:1.4;}
+ .property-development-group:not(.catalog-launch-group) .launch-info span:not(.opp-price){font-size:12px;line-height:1.4;}
+ .property-development-group:not(.catalog-launch-group) .listing-details-btn{margin-top:2px;padding:6px 0;font-size:13px;min-height:32px;}
+ .property-development-group:not(.catalog-launch-group) .wa-interest{font-size:12px;line-height:1.25;gap:6px;padding:9px 11px;min-height:38px;width:100%;max-width:100%;align-self:stretch;}
+ .property-development-group:not(.catalog-launch-group) .wa-interest .wa-icon{width:16px;height:16px;flex:none;}
+ .property-development-group:not(.catalog-launch-group) .opp-desc{font-size:12px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0;}
+ .property-development-group:not(.catalog-launch-group) .listing-photo-btn .photo-count{font-size:11px;bottom:8px;right:8px;padding:4px 8px;}
+}
+@media(min-width:1200px){
+ .property-development-group:not(.catalog-launch-group) .property-development-grid{grid-template-columns:repeat(5,minmax(0,1fr));}
+}
+@media(min-width:1800px){
+ .property-development-group:not(.catalog-launch-group) .property-development-grid{grid-template-columns:repeat(6,minmax(0,1fr));}
+}
