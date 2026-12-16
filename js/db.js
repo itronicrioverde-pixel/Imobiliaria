@@ -139,6 +139,21 @@ export async function saveLead(r) {
   });
 }
 
+// Cria uma unidade independente em uma única gravação, sem publicar ou copiar arquivos.
+export async function duplicateLead(source) {
+  await auth.authStateReady();
+  if(auth.currentUser?.email !== ADMIN_EMAIL || source.goal !== 'vender')throw Error('Apenas o ADMIN pode duplicar imóveis.');
+  const record={};
+  const shared=['name','phone','relationship','type','city','development','district','address','cep','number','builder','segment','email'];
+  for(const key of shared)if(source[key]!==undefined&&source[key]!==null)record[key]=String(source[key]).slice(0,200);
+  Object.assign(record,{goal:'vender',status:'Nova captação',temperature:'Não classificado',publicConsent:false,listingPublished:false,featured:false,publicCategory:String(source.publicCategory||''),commission:'',nextDate:'',nextAction:'',origin:'Cadastro duplicado pelo corretor',history:[{text:'Cadastro duplicado. Revise as informações específicas da nova unidade.',date:new Date().toISOString()}]});
+  const name=String(source.name||'').trim(),phone=String(source.phone||'').trim();
+  if(name.length<2||name.length>120||phone.length<10||phone.length>22)throw Error('Confira nome e telefone do proprietário.');
+  const leadId=crypto.randomUUID();
+  await setDoc(doc(db,'incomingLeads',leadId),{name,phone,goal:'vender',detailsJson:'{}',consent:true,source:'site-v51',createdAt:serverTimestamp(),record});
+  return {...record,id:leadId,name,phone,created:new Date().toISOString(),publicPhotos:[],_photosLoaded:true};
+}
+
 export async function deleteLead(id) {
   await deleteDoc(doc(db, 'publicListings', id));
   await deletePhotos('listing:' + id);
