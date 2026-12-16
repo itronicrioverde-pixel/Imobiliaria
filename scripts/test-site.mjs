@@ -156,12 +156,36 @@ try {
   const reference=await visitor2.evaluate(()=>publicPropertyDetails({type:'Apartamento',city:'Rio Verde',development:'Seven Europa',district:'Jardim Europa',address:'Endereço particular não autorizado',cep:'00000-000',phone:'Telefone privado',name:'Nome privado',balance:'999999'},true));
   if(!reference.includes('Avenida Alfredo Leão de Moraes')||!reference.includes('75912-500')||!reference.includes('referência')||['Endereço particular não autorizado','00000-000','Telefone privado','Nome privado','999999'].some(x=>reference.includes(x)))throw Error('Referência pública do empreendimento incorreta ou vazamento de campo privado.');
   ok('referência pública do empreendimento não usa endereço ou dados pessoais privados');
+  // Confere o enquadramento e largura real em iPhones pequenos e grandes.
+  for(const width of [320,375,390,430]){
+    await visitor2.setViewportSize({width,height:844});
+    const geometry=await visitor2.evaluate(()=>{
+      const d=document.querySelector('#listingGalleryDialog'),c=document.querySelector('#listingGalleryContent');
+      const box=d.getBoundingClientRect(),im=document.querySelector('#listingGalleryImage'),ib=im.getBoundingClientRect();
+      return {left:box.left,right:box.right,viewport:innerWidth,scroll:d.scrollWidth,client:d.clientWidth,content:c.scrollWidth,contentClient:c.clientWidth,imageLeft:ib.left,imageRight:ib.right,fit:getComputedStyle(im).objectFit,grid:getComputedStyle(c.querySelector('.property-detail-grid')).gridTemplateColumns};
+    });
+    if(geometry.left< -1||geometry.right>width+1||geometry.scroll>geometry.client+1||geometry.content>geometry.contentClient+1||geometry.imageLeft<geometry.left-1||geometry.imageRight>geometry.right+1||geometry.fit!=='contain'||geometry.grid.split(' ').length!==1)throw Error('Ficha desalinhada no iPhone '+width+': '+JSON.stringify(geometry));
+  }
+  await visitor2.setViewportSize({width:390,height:844});
+  ok('ficha e galeria responsivas em larguras de iPhone 320, 375, 390 e 430 px');
   await shot(visitor2, '04-visitante-detalhes');
   ok('visitante vê o imóvel com foto, sem nome e sem telefone do dono');
   await visitor2.keyboard.press('Escape');
   await visitor2.goto(BASE + '#oportunidades');
   await visitor2.locator('#oppGrid .capture-listing').first().waitFor({ timeout: 20000 });
   ok('imóvel destacado aparece em Oportunidades');
+  for(const width of [320,375,390,430]){
+    await visitor2.setViewportSize({width,height:844});
+    const bounds=await visitor2.evaluate(()=>{
+      const el=document.querySelector('#oppGrid .capture-listing'),im=el.querySelector('.listing-photo-btn img'),header=document.querySelector('#publicView > .topbar'),cta=el.querySelector('.wa-interest');
+      const rect=e=>{const b=e.getBoundingClientRect();return [b.left,b.right];};
+      return {viewport:innerWidth,body:document.documentElement.scrollWidth,card:rect(el),header:rect(header),cta:rect(cta),fit:getComputedStyle(im).objectFit,position:im.style.objectPosition};
+    });
+    if(bounds.body>width+1||[bounds.card,bounds.header,bounds.cta].some(([l,r])=>l< -1||r>width+1)||bounds.position!=='50% 15%')throw Error('Vitrine desalinhada no iPhone '+width+': '+JSON.stringify(bounds));
+  }
+  await visitor2.setViewportSize({width:390,height:844});
+  ok('vitrine, cabeçalho e WhatsApp cabem no iPhone e preservam a posição da foto');
+
 
   // 6) Oportunidade cadastrada no painel.
   await admin.click('[data-view="offers"]');
