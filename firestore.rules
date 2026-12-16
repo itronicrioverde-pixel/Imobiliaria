@@ -72,8 +72,18 @@ service cloud.firestore {
           'type', 'publicCategory', 'district', 'city', 'value', 'financial', 'rooms', 'suites',
           'bathrooms', 'livingRooms', 'kitchens', 'laundries', 'parking', 'landArea', 'area',
           'permuta', 'publicTitle', 'publicDescription', 'featured', 'cover', 'photoCount',
-          'publicVideos', 'updatedAt', 'development', 'condoFee', 'iptu', 'furnished', 'condition', 'photoFrames'
-        ]) && (!request.resource.data.keys().hasAny(['photoFrames']) || (request.resource.data.photoFrames is list && request.resource.data.photoFrames.size() <= 10));
+          'publicVideos', 'updatedAt', 'development', 'condoFee', 'iptu', 'furnished', 'condition', 'photoFrames', 'builder', 'publicFeatures',
+          'publicAddress', 'publicNumber', 'publicCep', 'publicBlock', 'publicLot', 'publicUnit',
+          'publicBalance', 'publicInstallment', 'publicRemaining', 'publicInstallmentPaid', 'publicInstallmentTotal',
+          'publicBalloonAmount', 'publicBalloonPaid', 'publicBalloonTotal', 'publicBalanceDate', 'publicTransfer'
+        ])
+        && (!request.resource.data.keys().hasAny(['publicAddress','publicNumber','publicCep','publicBlock','publicLot'])
+          || get(/databases/$(database)/documents/incomingLeads/$(listingId)).data.record.publicLocationConsent == true)
+        && (!request.resource.data.keys().hasAny(['publicUnit'])
+          || get(/databases/$(database)/documents/incomingLeads/$(listingId)).data.record.publicUnitConsent == true)
+        && (!request.resource.data.keys().hasAny(['publicBalance','publicInstallment','publicRemaining','publicInstallmentPaid','publicInstallmentTotal','publicBalloonAmount','publicBalloonPaid','publicBalloonTotal','publicBalanceDate','publicTransfer'])
+          || get(/databases/$(database)/documents/incomingLeads/$(listingId)).data.record.publicTermsConsent == true)
+        && (!request.resource.data.keys().hasAny(['photoFrames']) || (request.resource.data.photoFrames is list && request.resource.data.photoFrames.size() <= 10));
       allow delete: if isAdmin();
     }
 
