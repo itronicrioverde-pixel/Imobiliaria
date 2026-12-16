@@ -237,6 +237,7 @@ export async function saveOffer(o, photos) {
   await replacePhotos('offer:' + o.id, photos, o.published === true);
   await setDoc(doc(db, 'offers', o.id), {
     title: String(o.title || '').slice(0, 100), type: String(o.type || ''), district: String(o.district || '').slice(0, 120),
+    development: String(o.development || '').slice(0, 140),
     price: String(o.price || ''), condition: String(o.condition || '').slice(0, 140),
     description: String(o.description || '').slice(0, 1500), published: o.published === true,
     cover: photos[0] || '', photoCount: photos.length, photoFrames: safePhotoFrames(o.photoFrames, photos.length), publicVideos: safeVideos(o.publicVideos),
