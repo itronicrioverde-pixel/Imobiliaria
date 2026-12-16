@@ -160,6 +160,61 @@ try {
   await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 3, null, { timeout: 20000 });
   ok('foto nova da fachada aparece no carrossel para o visitante');
 
+  // 7b) Imagem real em 4K acima do limite de um documento: upload, capa e leitura pública.
+  // Uma textura determinística, sem dependência de imagens externas.
+  const large4k = await admin.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 3840; canvas.height = 2160;
+    const ctx = canvas.getContext('2d');
+    const pixels = ctx.createImageData(canvas.width, canvas.height);
+    let seed = 1234567;
+    for (let y = 0; y < canvas.height; y += 2) {
+      for (let x = 0; x < canvas.width; x += 2) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+          const i = ((y + dy) * canvas.width + x + dx) * 4;
+          pixels.data[i] = seed >>> 24;
+          pixels.data[i+1] = (seed >>> 16) & 255;
+          pixels.data[i+2] = (seed >>> 8) & 255;
+          pixels.data[i+3] = 255;
+        }
+      }
+    }
+    ctx.putImageData(pixels,0,0);
+    for (const quality of [.92,.85,.75,.65,.55,.45,.35]) {
+      const src = canvas.toDataURL('image/jpeg', quality);
+      if (src.length > 1450000 && src.length < 3400000) return src;
+    }
+    throw Error('Não gerou uma foto de teste no intervalo necessário.');
+  });
+  await admin.setInputFiles('#facadeUpload', {
+    name: 'teste-fachada-4k.jpg', mimeType: 'image/jpeg',
+    buffer: Buffer.from(large4k.split(',')[1], 'base64'),
+  });
+  await admin.locator('#facadeCount', { hasText: '4 / 10' }).waitFor({ timeout: 20000 });
+  const largeCard = admin.locator('.admin-gallery-card', { hasText: 'teste-fachada-4k.jpg' });
+  await largeCard.locator('[data-facade-cover]').click();
+  await admin.click('#facadeSave');
+  await expectToast(admin, 'Capa e galeria salvas');
+  await visitor2.reload();
+  await visitor2.waitForFunction(src => {
+    const img = document.querySelector('#inicio .hero-media img');
+    return img?.src === src && img.complete && img.naturalWidth === 3840 && img.naturalHeight === 2160;
+  }, large4k, { timeout: 30000 });
+  ok('fachada 4K acima de 1 MiB em Base64 salva e reconstruída byte a byte para o visitante');
+  await admin.reload();
+  await admin.locator('#adminView').waitFor({ state: 'visible', timeout: 20000 });
+  await admin.click('[data-view="facades"]');
+  await admin.locator('#facadeCount', { hasText: '4 / 10' }).waitFor({ timeout: 20000 });
+  const restored = admin.locator('.admin-gallery-card', { hasText: 'teste-fachada-4k.jpg' });
+  if (!(await restored.getAttribute('class')).includes('is-cover')) throw Error('A capa não persistiu após recarregar.');
+  await restored.locator('[data-facade-remove]').click();
+  await admin.click('#facadeSave');
+  await expectToast(admin, 'Capa e galeria salvas');
+  await visitor2.reload();
+  await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 3, null, { timeout: 20000 });
+  ok('capa 4K persistiu após recarga e remoção preservou as outras fotos');
+
   // 8) Sair do painel.
   await admin.click('#logoutBtn');
   await expectToast(admin, 'Você saiu');
