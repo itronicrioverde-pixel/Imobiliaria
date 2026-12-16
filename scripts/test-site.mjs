@@ -57,6 +57,21 @@ try {
   await visitor.click('#inicio [data-flow="vender"]');
   const f = '#wizardForm ';
   await visitor.selectOption(f + '[name=type]', 'Casa');
+  // Catálogo geográfico: um prédio tem endereço, um loteamento tem várias ruas.
+  await visitor.fill(f + '[name=development]', 'Seven Europa');
+  await visitor.locator('#developmentList button', { hasText: 'Seven Europa' }).first().click();
+  for (const [field, expected] of [['district','Jardim Europa'],['address','Avenida Alfredo Leão de Moraes'],['cep','75912-500']]) {
+    const actual = await visitor.locator(f+'[name='+field+']').inputValue();
+    if(actual!==expected)throw Error('Seven Europa: '+field+' = '+actual+'; esperado '+expected);
+  }
+  ok('Seven Europa preenche bairro, rua e CEP documentados');
+  await visitor.fill(f + '[name=development]', 'Green Park');
+  await visitor.locator('#developmentList button', { hasText: 'Green Park' }).first().click();
+  if(await visitor.locator(f+'[name=district]').inputValue()!=='Residencial Green Park')throw Error('Green Park não preencheu bairro.');
+  if(await visitor.locator(f+'[name=cep]').inputValue()||await visitor.locator(f+'[name=address]').inputValue())throw Error('O loteamento manteve rua/CEP do empreendimento anterior.');
+  ok('Green Park preenche bairro sem inventar uma rua ou reaproveitar CEP de outro imóvel');
+  await visitor.fill(f + '[name=development]', '');
+  await visitor.fill(f + '[name=builder]', '');
   await visitor.fill(f + '[name=district]', 'Jardim Europa');
   await visitor.fill(f + '[name=rooms]', '3');
   await visitor.fill(f + '[name=development]', 'Residencial Teste Vitrine');
