@@ -591,3 +591,24 @@ html{scroll-behavior:auto}
  }
  #publicView .property-development-group:not(.catalog-launch-group) .wa-interest .wa-icon{width:21px;height:21px;min-width:21px}
 }
+
+
+/* Refinamento visual dos cards públicos: alinhamento e respiro controlado. */
+#publicView .property-development-group:not(.catalog-launch-group) .launch-card{height:100%;border-radius:17px}
+#publicView .property-development-group:not(.catalog-launch-group) .launch-card .launch-info{flex:1;gap:5px;justify-content:flex-start}
+#publicView .property-development-group:not(.catalog-launch-group) .launch-info strong{line-height:1.22;letter-spacing:-.025em}
+#publicView .property-development-group:not(.catalog-launch-group) .launch-info small,
+#publicView .property-development-group:not(.catalog-launch-group) .launch-info span{line-height:1.32}
+#publicView .property-development-group:not(.catalog-launch-group) .launch-info .opp-price{line-height:1.18;letter-spacing:-.02em}
+#publicView .property-development-group:not(.catalog-launch-group) .listing-details-btn,
+#publicView .property-development-group:not(.catalog-launch-group) .wa-interest{box-sizing:border-box;transform:none}
+#publicView .property-development-group:not(.catalog-launch-group) .listing-details-btn{min-width:0;white-space:normal}
+#publicView .property-development-group:not(.catalog-launch-group) .wa-interest .wa-icon{margin:auto;vertical-align:middle}
+@media(max-width:767px){
+ #publicView .property-development-group:not(.catalog-launch-group) .launch-card .launch-info{gap:4px;padding-top:9px;padding-left:9px;padding-right:9px}
+ #publicView .property-development-group:not(.catalog-launch-group) .launch-info strong{font-size:14px;line-height:1.2}
+ #publicView .property-development-group:not(.catalog-launch-group) .launch-info .opp-price{font-size:16px;line-height:1.2}
+ #publicView .property-development-group:not(.catalog-launch-group) .launch-info small,
+ #publicView .property-development-group:not(.catalog-launch-group) .launch-info span:not(.opp-price){font-size:11px;line-height:1.28}
+ #publicView .property-development-group:not(.catalog-launch-group) .listing-details-btn{font-size:11px;letter-spacing:-.015em}
+}
