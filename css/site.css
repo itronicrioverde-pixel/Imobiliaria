@@ -556,3 +556,38 @@ html{scroll-behavior:auto}
  #publicView .property-development-group:not(.catalog-launch-group) .wa-interest{width:36px;min-width:36px;max-width:36px;height:36px;min-height:36px}
  #publicView .property-development-group:not(.catalog-launch-group) .wa-interest .wa-icon{width:21px;height:21px}
 }
+
+
+/* Corrige alinhamento dos controles nos cards públicos compactos.
+   Mantém todos os campos e os dados de origem intactos. */
+#publicView .property-development-group:not(.catalog-launch-group) .launch-card .launch-info{
+  position:relative;display:flex;flex-direction:column;min-width:0;
+  padding-bottom:66px;
+}
+#publicView .property-development-group:not(.catalog-launch-group) .listing-details-btn{
+  position:absolute;bottom:12px;left:12px;right:58px;width:auto;
+  margin:0;padding:9px 6px;min-height:40px;
+  display:flex;align-items:center;justify-content:center;
+  border:1px solid #8ab19e;border-radius:999px;
+  color:#254c39;background:#fff;font-weight:650;text-align:center;
+  font-size:12px;line-height:1.2;overflow-wrap:anywhere;
+}
+#publicView .property-development-group:not(.catalog-launch-group) .wa-interest{
+  position:absolute;bottom:12px;right:12px;left:auto;
+  margin:0;display:flex;align-items:center;justify-content:center;
+  width:40px;min-width:40px;max-width:40px;height:40px;min-height:40px;
+  padding:0;border-radius:50%;font-size:0;line-height:0;
+}
+#publicView .property-development-group:not(.catalog-launch-group) .wa-interest .wa-icon{
+  display:block;width:23px;height:23px;min-width:23px;fill:currentColor;
+}
+@media(max-width:767px){
+ #publicView .property-development-group:not(.catalog-launch-group) .launch-card .launch-info{padding-bottom:62px}
+ #publicView .property-development-group:not(.catalog-launch-group) .listing-details-btn{
+   bottom:10px;left:9px;right:48px;min-height:38px;padding:7px 3px;font-size:11px;
+ }
+ #publicView .property-development-group:not(.catalog-launch-group) .wa-interest{
+   bottom:10px;right:9px;width:36px;min-width:36px;max-width:36px;height:38px;min-height:38px;
+ }
+ #publicView .property-development-group:not(.catalog-launch-group) .wa-interest .wa-icon{width:21px;height:21px;min-width:21px}
+}
