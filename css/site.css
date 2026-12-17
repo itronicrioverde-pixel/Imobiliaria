@@ -556,3 +556,16 @@ html{scroll-behavior:auto}
  #publicView .property-development-group:not(.catalog-launch-group) .wa-interest{width:36px;min-width:36px;max-width:36px;height:36px;min-height:36px}
  #publicView .property-development-group:not(.catalog-launch-group) .wa-interest .wa-icon{width:21px;height:21px}
 }
+
+
+/* Rodapé compacto no telefone: remover navegação redundante.
+   Mantém identificação profissional, credenciais e acesso administrativo. */
+@media(max-width:767px){
+ #publicView .site-footer-grid>.footer-col:has(.footer-pills),
+ #publicView .site-footer-grid>.footer-col:has(.footer-link-list){display:none!important}
+ #publicView .site-footer{padding:24px 16px 14px}
+ #publicView .site-footer-grid{gap:14px}
+ #publicView .footer-brand-block{gap:10px}
+ #publicView .footer-agent-card{margin:0}
+ #publicView .footer-bottom{margin-top:12px;padding-top:12px}
+}
