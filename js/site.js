@@ -406,7 +406,7 @@ async function duplicateProperty(sourceId,button){
   button.disabled=true;
   try{
     const db=await backend();const copy=await db.duplicateLead(source);
-    records=[copy,...records];renderAdmin();await detail(copy.id);for(const field of ['development','floor','value']){const group=document.querySelector('#detailForm [name="'+field+'"]')?.closest('details');if(group)group.open=true;}
+    records=[copy,...records.filter(r=>r.id!==copy.id)];renderAdmin();await detail(copy.id);for(const field of ['development','floor','value']){const group=document.querySelector('#detailForm [name="'+field+'"]')?.closest('details');if(group)group.open=true;}
     toast('Cadastro duplicado como rascunho. Revise os dados da nova unidade.');
   }catch(e){console.error(e);toast('Não foi possível duplicar o cadastro. Confira os dados e tente novamente.');}
   finally{button.disabled=false;}

@@ -362,6 +362,7 @@ try {
   await admin.locator('#duplicateLead').waitFor({timeout:20000});
   await admin.click('#duplicateLead');
   await expectToast(admin,'Cadastro duplicado como rascunho');
+  if(!await admin.evaluate(()=>new Set(records.map(r=>r.id)).size===records.length))throw Error('A escuta em tempo real duplicou um cadastro na memória.');
   if(await admin.locator('#detailForm [name=name]').inputValue()!=='Fulano Proprietario Teste')throw Error('Nome não reaproveitado.');
   if(await admin.locator('#detailForm [name=development]').inputValue()!=='Residencial Teste Vitrine')throw Error('Empreendimento não reaproveitado.');
   if(await admin.locator('#detailForm [name=value]').inputValue()||await admin.locator('#detailForm [name=floor]').inputValue())throw Error('Dados específicos da unidade copiados.');
