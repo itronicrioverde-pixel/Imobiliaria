@@ -4,7 +4,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js';
 import {
   getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
-  collection, query, where, serverTimestamp, writeBatch, runTransaction,
+  collection, query, where, serverTimestamp, writeBatch, runTransaction, onSnapshot,
 } from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js';
 import {
   getAuth, connectAuthEmulator, signInWithEmailAndPassword, signOut, onAuthStateChanged,
@@ -103,7 +103,9 @@ export async function sendLead(form, pendingId = '') {
   }
   const leadId = crypto.randomUUID();
   const leadRef = doc(db, 'incomingLeads', leadId);
-  const payload = {name, phone, goal, detailsJson, consent: true, source: 'site-v51', createdAt: serverTimestamp()};
+  await auth.authStateReady();
+  const source = auth.currentUser?.email === ADMIN_EMAIL ? 'admin-v52' : 'site-v52';
+  const payload = {name, phone, goal, detailsJson, consent: true, source, createdAt: serverTimestamp()};
   if (pendingId) {
     await auth.authStateReady();
     if(auth.currentUser?.email!==ADMIN_EMAIL || goal!=='vender')throw Error('Conversão não autorizada.');
@@ -120,19 +122,25 @@ export async function sendLead(form, pendingId = '') {
 
 /* ------------------------- Cadastros (somente o admin) ------------------------- */
 
+function leadBase(x) {
+  if (x.record && typeof x.record === 'object' && !Array.isArray(x.record)) return {...x.record};
+  try {const raw=JSON.parse(x.detailsJson || '{}');return raw&&typeof raw==='object'&&!Array.isArray(raw)?{...raw}:{};}catch{return {};}
+}
 function leadFromDoc(snap) {
   const x = snap.data();
-  let base = {};
-  if (x.record && typeof x.record === 'object') base = { ...x.record };
-  else {
-    try { base = JSON.parse(x.detailsJson || '{}') || {}; } catch { base = {}; }
-  }
+  const base=leadBase(x);
   const created = x.createdAt?.toDate?.()?.toISOString?.() || base.created || '';
+  // A origem v52 fica no documento, fora do JSON enviado pelo visitante.
+  // Nos registros anteriores, reaproveita a origem histórica quando conhecida.
+  const legacySite = ['site-v50','site-v51'].includes(x.source) && (!base.origin || base.origin === 'Site');
+  const receivedFromSite = x.source === 'site-v52' || legacySite;
+  const origin = x.source === 'site-v52' ? 'Site' : x.source === 'admin-v52' ? (base.origin || 'Cadastro do corretor') : (base.origin || (legacySite ? 'Site' : 'Cadastro manual'));
   return {
     status: 'Nova captação', temperature: 'Não classificado', segment: 'A definir', city: 'Rio Verde',
     history: [], nextDate: '', nextAction: '', commission: '',
-    origin: String(x.source || '').startsWith('site') ? 'Site' : 'Cadastro manual',
     ...base,
+    origin, receivedFromSite,
+    ...(x.source === 'site-v52' && !x.record ? {status:'Nova captação',history:[]} : {}),
     registrationStatus: x.registrationStatus === 'Completo' ? 'Completo' : 'Incompleto',
     id: snap.id, name: x.name ?? base.name ?? '', phone: x.phone ?? base.phone ?? '', goal: x.goal ?? base.goal, created,
   };
@@ -168,7 +176,15 @@ export async function loadLeads() {
   return snap.docs.map(leadFromDoc).sort((a, b) => String(b.created).localeCompare(String(a.created)));
 }
 
-const NOT_IN_RECORD = new Set(['id', 'created', 'publicPhotos', 'publicPhoto', 'photos', 'attachments', '_autoAddress', 'registrationStatus']);
+// A lista é privada e o observador só é iniciado após o login administrativo.
+export function watchLeads(callback, onError) {
+  if(auth.currentUser?.email!==ADMIN_EMAIL) throw Error('Acesso não autorizado.');
+  return onSnapshot(collection(db,'incomingLeads'),{includeMetadataChanges:true},snap=>{
+    callback(snap.docs.map(leadFromDoc).sort((a,b)=>String(b.created).localeCompare(String(a.created))),snap.metadata.fromCache);
+  },onError);
+}
+
+const NOT_IN_RECORD = new Set(['id', 'created', 'publicPhotos', 'publicPhoto', 'photos', 'attachments', '_autoAddress', 'registrationStatus', 'receivedFromSite', '_photosLoaded']);
 const clean = v => JSON.parse(JSON.stringify(v ?? null));
 
 // Alteração isolada: preserva os dados privados e não modifica a publicação.
@@ -191,6 +207,26 @@ export async function saveLead(r) {
   });
 }
 
+// Inicia atendimento sem alterar publicação, fotos ou dados financeiros. A transação
+// preserva os dados legados e evita duplicar anotações em cliques simultâneos.
+export async function startLeadService(id) {
+  await auth.authStateReady();
+  if(auth.currentUser?.email!==ADMIN_EMAIL)throw Error('Acesso não autorizado.');
+  const ref=doc(db,'incomingLeads',id);
+  return runTransaction(db,async tx=>{
+    const snap=await tx.get(ref);
+    if(!snap.exists())return false;
+    const lead=leadFromDoc(snap);
+    if(!lead.receivedFromSite||lead.status!=='Nova captação')return false;
+    // Copia o conteúdo bruto para preservar inclusive campos históricos e anexos.
+    const record=leadBase(snap.data());
+    record.status='Em atendimento';
+    record.history=[...(Array.isArray(lead.history)?lead.history:[]),{text:'Atendimento iniciado pelo corretor.',date:new Date().toISOString()}];
+    tx.update(ref,{record:clean(record),updatedAt:serverTimestamp()});
+    return true;
+  });
+}
+
 // Cria uma unidade independente em uma única gravação, sem publicar ou copiar arquivos.
 export async function duplicateLead(source) {
   await auth.authStateReady();
@@ -202,8 +238,8 @@ export async function duplicateLead(source) {
   const name=String(source.name||'').trim(),phone=String(source.phone||'').trim();
   if(name.length<2||name.length>120||phone.length<10||phone.length>22)throw Error('Confira nome e telefone do proprietário.');
   const leadId=crypto.randomUUID();
-  await setDoc(doc(db,'incomingLeads',leadId),{name,phone,goal:'vender',detailsJson:'{}',consent:true,source:'site-v51',createdAt:serverTimestamp(),record});
-  return {...record,id:leadId,name,phone,created:new Date().toISOString(),publicPhotos:[],_photosLoaded:true};
+  await setDoc(doc(db,'incomingLeads',leadId),{name,phone,goal:'vender',detailsJson:'{}',consent:true,source:'admin-v52',createdAt:serverTimestamp(),record});
+  return {...record,id:leadId,name,phone,created:new Date().toISOString(),receivedFromSite:false,publicPhotos:[],_photosLoaded:true};
 }
 
 export async function deleteLead(id) {

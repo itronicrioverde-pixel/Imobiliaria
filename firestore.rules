@@ -31,7 +31,8 @@ service cloud.firestore {
         && data.detailsJson is string
         && data.detailsJson.size() <= 16000
         && data.consent == true
-        && data.source in ['site-v50', 'site-v51']
+        && (data.source in ['site-v50', 'site-v51', 'site-v52']
+          || (data.source == 'admin-v52' && isAdmin()))
         && data.createdAt == request.time;
     }
 

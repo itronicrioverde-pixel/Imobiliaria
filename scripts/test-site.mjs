@@ -102,6 +102,52 @@ try {
   await shot(admin, '02-admin-cadastros');
   ok('admin entrou com usuário "admin" e senha e viu o cadastro do cliente');
 
+  // Caixa de entrada: novos cadastros públicos são alertas persistentes até o atendimento.
+  await admin.click('[data-view="dashboard"]');
+  const count=admin.locator('#receivedCount');
+  await admin.locator('#receivedCard.has-pending').waitFor();
+  if(await count.innerText()!=='1')throw Error('Primeiro cadastro público não entrou na fila.');
+  for(const width of [320,390,1280]){
+    await admin.setViewportSize({width,height:844});
+    const bounds=await admin.locator('#receivedCard').evaluate(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,width:innerWidth,scroll:el.scrollWidth,client:el.clientWidth};});
+    if(bounds.left< -1||bounds.right>width+1||bounds.scroll>bounds.client+1)throw Error('Cartão de entrada desalinhado: '+JSON.stringify(bounds));
+  }
+  await admin.setViewportSize({width:1280,height:900});
+  await shot(admin,'02b-recebidas-alerta');
+  await admin.click('#receivedCard');
+  const initialRow=admin.locator('.received-row',{hasText:'Fulano Proprietario Teste'});
+  await initialRow.locator('[data-detail]').click();
+  await admin.locator('#detailForm').waitFor();
+  await admin.locator('#detail [data-close="detail"]').click();
+  await initialRow.waitFor();
+  const initialId=await initialRow.locator('[data-start-service]').getAttribute('data-start-service');
+  await initialRow.locator('[data-start-service]').click();
+  await expectToast(admin,'Atendimento iniciado');
+  await admin.locator('.received-list').waitFor({state:'hidden'});
+  const savedService=await admin.evaluate(async id=>{const db=await backend();const repeat=await db.startLeadService(id);const lead=(await db.loadLeads()).find(r=>r.id===id);return {repeat,status:lead.status,type:lead.type,history:lead.history.filter(h=>h.text==='Atendimento iniciado pelo corretor.').length};},initialId);
+  if(savedService.repeat!==false||savedService.status!=='Em atendimento'||savedService.type!=='Casa'||savedService.history!==1)throw Error('Início não persistiu ou duplicou atendimento.');
+  ok('abrir ficha não remove o alerta; iniciar atendimento salva etapa sem duplicar histórico');
+
+  await admin.click('[data-view="dashboard"]');
+  if(await count.innerText()!=='0'||await admin.locator('#receivedCard.has-pending').count())throw Error('Alerta não apagou ao iniciar atendimento.');
+  const manualId=await admin.evaluate(async()=>{const db=await backend();return db.sendLead({name:'Cliente manual teste',phone:'64999991111',goal:'comprar',type:'Casa',consent:true});});
+  const onlineId=await visitor.evaluate(async()=>{const db=await backend();return db.sendLead({name:'Cliente online teste',phone:'64999992222',goal:'comprar',type:'Casa',consent:true});});
+  await admin.waitForFunction(()=>document.querySelector('#receivedCount')?.textContent==='1',null,{timeout:20000});
+  await admin.click('#receivedCard');
+  const newRow=admin.locator('.received-row',{hasText:'Cliente online teste'});
+  await newRow.waitFor();
+  if(await admin.locator('.received-row').count()!==1||await admin.locator('.received-row',{hasText:'Cliente manual teste'}).count())throw Error('Cadastro manual gerou alerta.');
+  ok('cadastro feito por outro navegador aparece ao vivo, sem recarregar; cadastro manual não gera alerta');
+  await newRow.locator('[data-start-service]').click();
+  await admin.locator('.received-list').waitFor({state:'hidden'});
+  await admin.evaluate(async ids=>{const db=await backend();for(const id of ids)await db.deleteLead(id);},[manualId,onlineId]);
+  await admin.reload();
+  await admin.locator('#adminView').waitFor({state:'visible'});
+  await admin.click('[data-view="dashboard"]');
+  await admin.waitForFunction(()=>document.querySelector('#receivedCount')?.textContent==='0',null,{timeout:20000});
+  if(await admin.locator('#receivedCard.has-pending').count())throw Error('Atendimento reapareceu após recarregar.');
+  ok('fila vazia volta à cor neutra e atendimento permanece após recarregar');
+
   // Registros antigos continuam classificados no segmento com o novo nome.
   await admin.evaluate(async()=>{
     const db=await backend();

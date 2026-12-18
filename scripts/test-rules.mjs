@@ -46,6 +46,15 @@ try {
   await check('ADMIN cria cópia privada',assertSucceeds(setDoc(doc(admin,'incomingLeads',copyId),privateCopy)));
   await check('visitante NÃO lê cadastro duplicado',assertFails(getDoc(doc(visitor,'incomingLeads',copyId))));
 
+  // Origem reservada ao corretor: visitante não pode suprimir o alerta fingindo ser admin.
+  const incomingId='3dfb25e5-3fb3-49a4-8c2a-e82f07cb8c45';
+  const manualId='4dfb25e5-3fb3-49a4-8c2a-e82f07cb8c45';
+  await check('visitante envia nova origem pública',assertSucceeds(setDoc(doc(visitor,'incomingLeads',incomingId),{...valid,source:'site-v52'})));
+  await check('visitante NÃO envia origem reservada ao corretor',assertFails(setDoc(doc(visitor,'incomingLeads',manualId),{...valid,source:'admin-v52'})));
+  await check('usuário comum NÃO envia origem reservada ao corretor',assertFails(setDoc(doc(stranger,'incomingLeads',manualId),{...valid,source:'admin-v52'})));
+  await check('ADMIN envia cadastro com origem manual',assertSucceeds(setDoc(doc(admin,'incomingLeads',manualId),{...valid,source:'admin-v52'})));
+  await check('visitante não inicia atendimento',assertFails(updateDoc(doc(visitor,'incomingLeads',incomingId),{record:{status:'Em atendimento'}})));
+
   console.log('Pré-captações privadas:');
   const pendingId='8dfb25e5-3fb3-49a4-8c2a-e82f07cb8c45';
   const pending={name:'Proprietário pendente',phone:'',type:'',city:'Rio Verde',district:'',development:'',nextDate:'',notes:'Buscar dados',status:'A contatar',createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
