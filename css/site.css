@@ -529,11 +529,7 @@ html{scroll-behavior:auto}
 #publicView .property-development-group:not(.catalog-launch-group) .launch-info{min-width:0}
 #publicView .property-development-group:not(.catalog-launch-group) .launch-info strong,
 #publicView .property-development-group:not(.catalog-launch-group) .launch-info span{overflow-wrap:anywhere}
-#publicView .property-development-group:not(.catalog-launch-group) .wa-interest{
-  width:42px;min-width:42px;max-width:42px;height:42px;min-height:42px;padding:0;
-  border-radius:50%;font-size:0;line-height:0;align-self:flex-end;margin-top:auto;flex:0 0 auto;
-}
-#publicView .property-development-group:not(.catalog-launch-group) .wa-interest .wa-icon{width:23px;height:23px;flex:none}
+/* O botão circular de interesse foi substituído pelo rodapé de ações abaixo. */
 /* Os cards da mesma linha têm a mesma base, inclusive em hover. O espaço variável fica antes do botão. */
 #publicView .property-development-group:not(.catalog-launch-group) .launch-card:hover{transform:none}
 #publicView .property-development-group:not(.catalog-launch-group) .launch-info{flex:1 1 auto;display:flex;flex-direction:column}
@@ -556,9 +552,7 @@ html{scroll-behavior:auto}
  #publicView .property-development-group:not(.catalog-launch-group) .launch-info small,
  #publicView .property-development-group:not(.catalog-launch-group) .launch-info span:not(.opp-price){font-size:11px;line-height:1.35}
  #publicView .property-development-group:not(.catalog-launch-group) .opp-price{font-size:16px;line-height:1.25}
- #publicView .property-development-group:not(.catalog-launch-group) .listing-details-btn{font-size:12px;line-height:1.3;text-align:left;white-space:normal}
- #publicView .property-development-group:not(.catalog-launch-group) .wa-interest{width:44px;min-width:44px;max-width:44px;height:44px;min-height:44px}
- #publicView .property-development-group:not(.catalog-launch-group) .wa-interest .wa-icon{width:21px;height:21px}
+
 }
 
 /* Caixa de entrada das captações recebidas pelo site. */
@@ -594,3 +588,54 @@ html{scroll-behavior:auto}
 .facade-dots{min-width:0;overflow-x:auto;scrollbar-width:none;}
 .facade-dots::-webkit-scrollbar{display:none;}
 .facade-dots button{flex-shrink:0;}
+
+/* Rodapé uniforme dos imóveis: ações alinhadas em todas as linhas, texto real e link nativo. */
+#publicView .property-card-actions{
+  margin-top:auto;padding-top:10px;min-width:0;width:100%;
+  display:flex;flex-direction:column;gap:7px;align-items:stretch;
+}
+#publicView .property-card-actions .property-card-note{
+  display:block;line-height:1.35;font-size:11px;font-weight:500;color:#647369;
+  margin:0 0 2px;overflow-wrap:anywhere;
+}
+#publicView .property-card-actions .listing-details-btn,
+#publicView .property-card-actions .property-wa-link,
+#listingGalleryContent .property-wa-link{
+  box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:7px;
+  width:100%;min-width:0;max-width:100%;margin:0;padding:6px 10px;
+  border-radius:12px;min-height:46px;height:46px;flex:0 0 auto;align-self:stretch;
+  font-size:13px;line-height:1.2;font-weight:650;text-align:center;
+  white-space:normal;text-decoration:none;cursor:pointer;
+}
+#publicView .property-card-actions .listing-details-btn{
+  background:#fff;color:#254c39;border:1px solid #b9cbc1;
+}
+#publicView .property-card-actions .listing-details-btn:hover{background:#edf4ef;border-color:#799c88}
+#publicView .property-card-actions .property-wa-link,#listingGalleryContent .property-wa-link{
+  background:#08783e!important;color:#fff!important;border:1px solid transparent;
+}
+#publicView .property-card-actions .property-wa-link:hover,#listingGalleryContent .property-wa-link:hover{
+  background:#066736!important;
+}
+#publicView .property-development-group:not(.catalog-launch-group) .property-card-actions .listing-details-btn span,
+#publicView .property-development-group:not(.catalog-launch-group) .property-card-actions .property-wa-label,
+#listingGalleryContent .property-wa-label{
+  display:block;min-width:0;color:inherit;font:inherit;line-height:1.2;overflow-wrap:normal;
+}
+#publicView .property-card-actions .property-wa-link .wa-icon,
+#listingGalleryContent .property-wa-link .wa-icon{
+  display:block;box-sizing:border-box;width:20px;height:20px;flex:0 0 20px;
+  margin:0;padding:0;align-self:center;fill:currentColor;stroke:none;
+}
+#publicView .property-card-actions .listing-details-btn:focus-visible,
+#publicView .property-card-actions .property-wa-link:focus-visible,
+#listingGalleryContent .property-wa-link:focus-visible{
+  outline:2px solid #427e61;outline-offset:2px;
+}
+#listingGalleryContent .property-wa-link{height:auto;min-height:48px}
+@media(max-width:767px){
+  #publicView .property-card-actions{gap:6px;padding-top:8px}
+  #publicView .property-card-actions .listing-details-btn,
+  #publicView .property-card-actions .property-wa-link{font-size:12px;padding:5px 6px;gap:5px;min-height:44px;height:44px}
+  #publicView .property-card-actions .property-wa-link .wa-icon{width:18px;height:18px;flex-basis:18px}
+}

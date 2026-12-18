@@ -290,39 +290,62 @@ try {
   const group=visitor2.locator('#oppGrid [data-development-group="residencialtestevitrine"]');
   if(await group.locator('.launch-card').count()!==2)throw Error('Unidades do mesmo empreendimento não foram agrupadas.');
   ok('oportunidade e captação do mesmo empreendimento aparecem juntas, mesmo com grafia em minúsculas');
-  // Regressão: dois cards com conteúdo de tamanhos diferentes, na mesma linha.
-  // O hover e os detalhes opcionais não podem mover a base nem os botões.
+  // Regressão: dois cards com conteúdos de tamanhos distintos. O rodapé inteiro, não
+  // só o limite inferior, deve ficar alinhado. O ícone e seu texto devem estar centrados.
   const gridSelector='#oppGrid [data-development-group="residencialtestevitrine"] .property-development-grid';
   for(const width of [320,375,390,430,768,1024,1280,1536]){
     await visitor2.setViewportSize({width,height:900});
     const cards=visitor2.locator(gridSelector+' .launch-card');
     const result=async()=>cards.evaluateAll(els=>els.map(el=>{
-      const card=el.getBoundingClientRect(),btn=el.querySelector('.wa-interest').getBoundingClientRect();
-      const previous=el.querySelector('.wa-interest').previousElementSibling.getBoundingClientRect();
-      return {top:card.top,bottom:card.bottom,left:card.left,right:card.right,
-        buttonTop:btn.top,buttonBottom:btn.bottom,buttonRight:btn.right,buttonLeft:btn.left,buttonWidth:btn.width,previousBottom:previous.bottom};
+      const box=x=>{const b=x.getBoundingClientRect();return {top:b.top,bottom:b.bottom,left:b.left,right:b.right,width:b.width,height:b.height,cx:(b.left+b.right)/2,cy:(b.top+b.bottom)/2};};
+      const wa=el.querySelector('.property-wa-link'),label=wa.querySelector('.property-wa-label'),icon=wa.querySelector('.wa-icon');
+      return {card:box(el),footer:box(el.querySelector('.property-card-actions')),details:box(el.querySelector('.listing-details-btn')),
+        button:box(wa),label:box(label),icon:box(icon),text:label.innerText,font:parseFloat(getComputedStyle(label).fontSize),
+        link:wa.tagName,href:wa.href,ref:wa.dataset.listingInterest||wa.dataset.offerInterest};
     }));
     const verify=async()=>{
       const [a,b]=await result();
       const near=(x,y)=>Math.abs(x-y)<=1;
-      if(!a||!b||!near(a.top,b.top)||!near(a.bottom,b.bottom)||!near(a.buttonBottom,b.buttonBottom)||
-        !near(a.bottom-a.buttonBottom,b.bottom-b.buttonBottom)||!near(a.right-a.buttonRight,b.right-b.buttonRight)||
-        [a,b].some(x=>x.buttonLeft<x.left||x.buttonRight>x.right||x.buttonTop<x.previousBottom-1||x.left< -1||x.right>width+1||x.buttonWidth< (width<768?44:42)-1))
-        throw Error('WhatsApp desalinhado na vitrine '+width+': '+JSON.stringify([a,b]));
+      if(!a||!b||!near(a.card.top,b.card.top)||!near(a.card.bottom,b.card.bottom)||
+        !near(a.footer.top,b.footer.top)||!near(a.details.top,b.details.top)||!near(a.button.top,b.button.top)||!near(a.button.bottom,b.button.bottom)||
+        [a,b].some(x=>x.button.left<x.card.left||x.button.right>x.card.right||x.button.top<x.details.bottom||x.card.left< -1||x.card.right>width+1||
+          x.button.height<44||x.button.width<80||x.icon.width<17.5||x.icon.height<17.5||x.label.width<20||
+          x.label.left<x.icon.right||x.label.right>x.button.right||x.label.bottom>x.button.bottom||x.label.top<x.button.top||
+          !near(x.icon.cy,x.button.cy)||!near(x.label.cy,x.button.cy)||!near((x.icon.left+x.label.right)/2,x.button.cx)||
+          x.text!=='Tenho interesse'||x.font<11||x.link!=='A'||!x.href.includes('wa.me/')||!new URL(x.href).searchParams.get('text').includes(x.ref)))
+        throw Error('Rodapé/ícone/legenda do WhatsApp desalinhado na vitrine '+width+': '+JSON.stringify([a,b]));
     };
     await verify();
     await cards.first().hover();
-    // Esperar o fim de qualquer transição CSS antes de medir novamente.
     await visitor2.waitForTimeout(300);
     await verify();
   }
+  // Testar a abertura real do link, sem contatar uma pessoa nem enviar mensagem:
+  // intercepta somente o destino externo, confirma o URL de cada imóvel e fecha a aba.
+  await visitor2.context().route('https://wa.me/**',route=>route.fulfill({status:200,contentType:'text/html',body:'<title>WhatsApp simulado</title>Destino de teste, nenhuma mensagem enviada.'}));
+  const confirmWA=async(link,mode)=>{
+    const href=await link.getAttribute('href');
+    const url=new URL(href),msg=url.searchParams.get('text'),ref=(await link.getAttribute('data-listing-interest'))||(await link.getAttribute('data-offer-interest'));
+    if(url.hostname!=='wa.me'||url.pathname!=='/5564996414594'||!msg.includes('(ref. '+ref+')')||!msg.includes('Gostaria de saber mais.'))throw Error('Link WhatsApp incorreto: '+href);
+    const [popup]=await Promise.all([visitor2.waitForEvent('popup'),mode==='icon'?link.locator('svg').click():mode==='keyboard'?link.press('Enter'):link.click()]);
+    await popup.waitForLoadState('domcontentloaded');
+    if(popup.url()!==href)throw Error('Clique não abriu o endereço do imóvel: '+popup.url());
+    await popup.close();
+  };
   await visitor2.setViewportSize({width:390,height:844});
-  await shot(visitor2,'04b-whatsapp-alinhado-mobile');
+  await confirmWA(group.locator('.capture-listing .property-wa-link'),'icon');
+  await confirmWA(group.locator('[data-offer-interest]'),'keyboard');
+  await group.locator('.capture-listing .listing-details-btn').click();
+  await visitor2.locator('#listingGalleryDialog[open]').waitFor();
+  await confirmWA(visitor2.locator('#listingGalleryContent .property-wa-link'),'click');
+  await visitor2.keyboard.press('Escape');
+  await visitor2.context().unroute('https://wa.me/**');
+  // Capturas dos cards (incluindo o bloco inferior) em ambas as larguras de referência.
+  await visitor2.locator(gridSelector).screenshot({path:new URL('04b-whatsapp-alinhado-mobile.png',OUT).pathname});
   await visitor2.setViewportSize({width:1280,height:900});
-  await shot(visitor2,'04c-whatsapp-alinhado-desktop');
+  await visitor2.locator(gridSelector).screenshot({path:new URL('04c-whatsapp-alinhado-desktop.png',OUT).pathname});
   await visitor2.setViewportSize({width:390,height:844});
-  ok('WhatsApp alinhado na base de cards com conteúdo distinto em oito larguras, inclusive com hover');
-
+  ok('Rodapé, ícone centrado e texto do WhatsApp alinhados em oito larguras; clique no ícone, teclado e link da ficha abriram os destinos corretos');
   const groups=await visitor2.evaluate(()=>groupedPropertyCards([{id:'s1',development:'Seven Europa',type:'Apartamento'},{id:'s2',development:'SEVEN EUROPA',type:'Apartamento'},{id:'v',development:'Vivare Habitat',type:'Apartamento'}],[]));
   if((groups.match(/data-development-group="sew?veneuropa"/g)||[]).length!==1||!groups.includes('data-development-group="vivarehabitat"'))throw Error('Agrupamento por empreendimento incorreto.');
   ok('nomes equivalentes ficam juntos e empreendimentos distintos ficam separados');
