@@ -290,6 +290,39 @@ try {
   const group=visitor2.locator('#oppGrid [data-development-group="residencialtestevitrine"]');
   if(await group.locator('.launch-card').count()!==2)throw Error('Unidades do mesmo empreendimento não foram agrupadas.');
   ok('oportunidade e captação do mesmo empreendimento aparecem juntas, mesmo com grafia em minúsculas');
+  // Regressão: dois cards com conteúdo de tamanhos diferentes, na mesma linha.
+  // O hover e os detalhes opcionais não podem mover a base nem os botões.
+  const gridSelector='#oppGrid [data-development-group="residencialtestevitrine"] .property-development-grid';
+  for(const width of [320,375,390,430,768,1024,1280,1536]){
+    await visitor2.setViewportSize({width,height:900});
+    const cards=visitor2.locator(gridSelector+' .launch-card');
+    const result=async()=>cards.evaluateAll(els=>els.map(el=>{
+      const card=el.getBoundingClientRect(),btn=el.querySelector('.wa-interest').getBoundingClientRect();
+      const previous=el.querySelector('.wa-interest').previousElementSibling.getBoundingClientRect();
+      return {top:card.top,bottom:card.bottom,left:card.left,right:card.right,
+        buttonTop:btn.top,buttonBottom:btn.bottom,buttonRight:btn.right,buttonLeft:btn.left,buttonWidth:btn.width,previousBottom:previous.bottom};
+    }));
+    const verify=async()=>{
+      const [a,b]=await result();
+      const near=(x,y)=>Math.abs(x-y)<=1;
+      if(!a||!b||!near(a.top,b.top)||!near(a.bottom,b.bottom)||!near(a.buttonBottom,b.buttonBottom)||
+        !near(a.bottom-a.buttonBottom,b.bottom-b.buttonBottom)||!near(a.right-a.buttonRight,b.right-b.buttonRight)||
+        [a,b].some(x=>x.buttonLeft<x.left||x.buttonRight>x.right||x.buttonTop<x.previousBottom-1||x.left< -1||x.right>width+1||x.buttonWidth< (width<768?44:42)-1))
+        throw Error('WhatsApp desalinhado na vitrine '+width+': '+JSON.stringify([a,b]));
+    };
+    await verify();
+    await cards.first().hover();
+    // Esperar o fim de qualquer transição CSS antes de medir novamente.
+    await visitor2.waitForTimeout(300);
+    await verify();
+  }
+  await visitor2.setViewportSize({width:390,height:844});
+  await shot(visitor2,'04b-whatsapp-alinhado-mobile');
+  await visitor2.setViewportSize({width:1280,height:900});
+  await shot(visitor2,'04c-whatsapp-alinhado-desktop');
+  await visitor2.setViewportSize({width:390,height:844});
+  ok('WhatsApp alinhado na base de cards com conteúdo distinto em oito larguras, inclusive com hover');
+
   const groups=await visitor2.evaluate(()=>groupedPropertyCards([{id:'s1',development:'Seven Europa',type:'Apartamento'},{id:'s2',development:'SEVEN EUROPA',type:'Apartamento'},{id:'v',development:'Vivare Habitat',type:'Apartamento'}],[]));
   if((groups.match(/data-development-group="sew?veneuropa"/g)||[]).length!==1||!groups.includes('data-development-group="vivarehabitat"'))throw Error('Agrupamento por empreendimento incorreto.');
   ok('nomes equivalentes ficam juntos e empreendimentos distintos ficam separados');
