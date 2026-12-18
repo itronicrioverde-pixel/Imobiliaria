@@ -58,10 +58,15 @@ try {
   const visitor = await newPage({ width: 390, height: 844 });
   await visitor.goto(BASE + '#inicio');
   await visitor.click('#inicio [data-flow="vender"]');
+  await visitor.click('[data-intake-method="manual"]');
   const f = '#wizardForm ';
   await visitor.selectOption(f + '[name=type]', 'Casa');
   await visitor.fill(f + '[name=district]', 'Jardim Europa');
   await visitor.fill(f + '[name=rooms]', '3');
+  await visitor.fill(f + '[name=suites]', '1');
+  await visitor.fill(f + '[name=bathrooms]', '2');
+  await visitor.fill(f + '[name=parking]', '1');
+  await visitor.check(f + '[name=permuta][value="Sim"]');
   await visitor.fill(f + '[name=development]', 'Residencial Teste Vitrine');
   await visitor.fill(f + '[name=landArea]', '360');
   await visitor.selectOption(f + '[name=occupancy]', 'Desocupado');
@@ -582,6 +587,85 @@ try {
   await expectToast(admin,'2 materiais salvos');
   if(await admin.locator('#adminContent tr',{hasText:'Teste lote de imagens'}).count()!==2)throw Error('Seleção múltipla de materiais não persistiu.');
   ok('materiais do empreendimento aceitam dois arquivos de uma vez');
+
+  // 8a) Atalho exclusivo do painel e escolha do perfil.
+  await admin.click('[data-view="dashboard"]');
+  await admin.click('#adminVoice');
+  await admin.click('[data-voice-target="seller"]');
+  await admin.locator('#preCaptureForm [data-voice-start]').waitFor();
+  await admin.setViewportSize({width:390,height:844});
+  const floating=await admin.locator('#adminVoiceFloat').boundingBox();
+  if(!floating||floating.x<0||floating.y<0||floating.x+floating.width>390||floating.y+floating.height>844)throw Error('Atalho flutuante fora do iPhone.');
+  await admin.click('#adminVoiceFloat');
+  await admin.click('[data-voice-target="buyer"]');
+  await admin.locator('#wizardForm [data-voice-text]').waitFor();
+  await admin.click('#wizard [data-close="flow"]');
+  await admin.setViewportSize({width:1280,height:900});
+  ok('atalho no cabeçalho e no iPhone abre captação por voz de proprietário ou comprador');
+
+  // 8b) Visitante: reconhecimento simulado e alternativa sem microfone real.
+  const voiceVisitor=await newPage({width:390,height:844});
+  await voiceVisitor.addInitScript(()=>{
+    const transcript='Meu nome é Cliente Voz Teste. Casa no Jardim Europa em Rio Verde, 3 quartos, uma suíte, 2 banheiros, uma vaga, 360 metros. Quitada, desocupada, sem mobília. Valor 680 mil. Aceita permuta. Sou o proprietário. Telefone 64988887776.';
+    class TestSpeech {
+      start(){this.onresult?.({results:[[{transcript}]]});}
+      stop(){this.onend?.();}
+      abort(){}
+    }
+    Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:TestSpeech});
+  });
+  await voiceVisitor.goto(BASE+'#inicio');
+  if(await voiceVisitor.locator('#adminVoice').isVisible()||await voiceVisitor.locator('#adminVoiceFloat').isVisible())throw Error('Atalho administrativo público.');
+  await voiceVisitor.click('#inicio [data-flow="vender"]');
+  const choice=voiceVisitor.locator('[data-intake-method="voice"]');
+  await choice.waitFor();
+  await voiceVisitor.click('[data-intake-method="voice"]');
+  await voiceVisitor.locator('#wizardForm [data-voice-text]').waitFor();
+  const voiceForm=voiceVisitor.locator('#wizardForm');
+  voiceVisitor.once('dialog',d=>d.accept());
+  await voiceForm.locator('[data-voice-start]').click();
+  if(!(await voiceForm.locator('[data-voice-text]').inputValue()).includes('Cliente Voz Teste'))throw Error('Reconhecimento simulado não transcreveu.');
+  await voiceForm.locator('[data-voice-stop]').click();
+  await voiceForm.locator('[data-voice-analyze]').click();
+  if(await voiceForm.locator('[name=name]').inputValue())throw Error('Dados aplicados sem confirmação.');
+  await voiceForm.locator('[data-voice-apply]').click();
+  const expected={name:'Cliente Voz Teste',type:'Casa',district:'Jardim Europa',rooms:'3',suites:'1',bathrooms:'2',parking:'1',landArea:'360',financial:'Quitado',value:'680.000,00',phone:'64988887776',occupancy:'Desocupado',furnished:'Sem mobília',relationship:'Proprietário'};
+  for(const [k,v] of Object.entries(expected)){const got=await voiceForm.locator('[name='+k+']').inputValue();if(got!==v)throw Error('Campo de voz '+k+': '+got+' != '+v);}
+  if(!await voiceForm.locator('[name=permuta][value="Sim"]').isChecked())throw Error('Permuta de voz não aplicada.');
+  await voiceForm.locator('[name=consent]').check();
+  await voiceForm.locator('[name=publicConsent]').check();
+  await voiceVisitor.click('#continueStep');
+  await voiceVisitor.locator('#wizard',{hasText:'CADASTRO ENVIADO'}).waitFor({timeout:20000});
+  await admin.click('[data-view="received"]');
+  await admin.locator('#adminContent',{hasText:'Cliente Voz Teste'}).waitFor({timeout:20000});
+  const voiceResult=await admin.evaluate(async()=>{const db=await backend();const r=(await db.loadLeads()).find(x=>x.name==='Cliente Voz Teste');return {source:r?.receivedFromSite,status:r?.status,published:r?.listingPublished,phone:r?.phone};});
+  if(!voiceResult.source||voiceResult.status!=='Nova captação'||voiceResult.published||!voiceResult.phone)throw Error('Captação por voz não ficou privada e pendente.');
+  await voiceVisitor.goto(BASE+'#imoveis');
+  if((await voiceVisitor.locator('#allGrid').innerText()).includes('Cliente Voz Teste'))throw Error('Identificação privada publicada.');
+  const fallback=await newPage({width:320,height:844});
+  await fallback.addInitScript(()=>{Object.defineProperty(window,'SpeechRecognition',{configurable:true,value:undefined});Object.defineProperty(window,'webkitSpeechRecognition',{configurable:true,value:undefined});});
+  await fallback.goto(BASE+'#inicio');
+  await fallback.click('#inicio [data-flow="vender"]');
+  await fallback.click('[data-intake-method="voice"]');
+  if(!await fallback.locator('[data-voice-start]').isDisabled())throw Error('Microfone indisponível deveria estar desativado.');
+  await fallback.locator('[data-voice-text]').fill('Nome: Cliente Sem Microfone. Terreno no Jardim Europa.');
+  await fallback.locator('[data-voice-analyze]').click();
+  await fallback.locator('[data-voice-apply]').click();
+  if(await fallback.locator('#wizardForm [name=name]').inputValue()!=='Cliente Sem Microfone')throw Error('Alternativa textual falhou.');
+  ok('voz pública com reconhecimento simulado, revisão, permuta, registro pendente privado e alternativa textual sem microfone');
+
+  // 8c) Características com ícones e texto legível em todas as larguras.
+  await visitor2.goto(BASE+'#oportunidades');
+  await visitor2.locator('#oppGrid .capture-listing .property-fact').first().waitFor({timeout:20000});
+  for(const width of [320,375,390,430,768,1024,1280,1536]){
+    await visitor2.setViewportSize({width,height:900});
+    const icons=await visitor2.locator('#oppGrid .capture-listing').first().evaluate(el=>{
+      const card=el.getBoundingClientRect();
+      return [...el.querySelectorAll('.property-fact')].map(f=>{const b=f.getBoundingClientRect(),icon=f.querySelector('svg').getBoundingClientRect(),text=f.querySelector('span').getBoundingClientRect();return {key:f.dataset.fact,left:b.left,right:b.right,cardLeft:card.left,cardRight:card.right,icon:icon.width,text:text.width,center:Math.abs((icon.top+icon.bottom-text.top-text.bottom)/2)};});
+    });
+    if(icons.length<6||icons.some(x=>x.left<x.cardLeft-1||x.right>x.cardRight+1||x.icon<14||x.text<=0||x.center>1.5))throw Error('Ícones de características desalinhados em '+width+': '+JSON.stringify(icons));
+  }
+  ok('ícones de quartos, suítes, banheiros, vagas, metragem e permuta alinhados em oito larguras');
 
   // 8) Sair do painel.
   await admin.click('#logoutBtn');
