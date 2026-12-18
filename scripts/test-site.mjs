@@ -110,6 +110,52 @@ try {
   await shot(admin, '02-admin-cadastros');
   ok('admin entrou com usuário "admin" e senha e viu o cadastro do cliente');
 
+  // Perfil público: editar e salvar, recarregar no outro navegador e reproduzir por link.
+  await admin.click('[data-view="about"]');
+  await admin.locator('#aboutForm').waitFor();
+  await admin.fill('#aboutForm [name=instagram]','https://example.com/perfil');
+  await admin.click('#aboutForm [type=submit]');
+  await admin.locator('#aboutSaveStatus',{hasText:'Informe um @usuário'}).waitFor();
+  await admin.fill('#aboutForm [name=instagram]','@perfil_teste');
+  await admin.fill('#aboutForm [name=bio]','Apresentação de teste em Rio Verde.');
+  await admin.fill('#aboutVideoTitle','Tour de teste');
+  await admin.fill('#aboutVideoUrl','https://www.instagram.com/reel/TestReel01/');
+  await admin.click('#aboutVideoAdd');
+  await admin.fill('#aboutVideoTitle','Apresentação de teste');
+  await admin.fill('#aboutVideoUrl','https://youtu.be/abcdefghijk');
+  await admin.click('#aboutVideoAdd');
+  await admin.click('#aboutForm [type=submit]');
+  await admin.locator('#aboutSaveStatus',{hasText:'salvos no site'}).waitFor({timeout:20000});
+  await visitor.goto(BASE+'#sobre-mim');
+  await visitor.reload();
+  await visitor.locator('#aboutContent',{hasText:'Apresentação de teste em Rio Verde.'}).waitFor({timeout:20000});
+  await visitor.locator('.about-video-card',{hasText:'Tour de teste'}).waitFor();
+  if(await visitor.locator('.about-instagram').getAttribute('href')!=='https://www.instagram.com/perfil_teste/')throw Error('Instagram incorreto no perfil.');
+  if(await visitor.locator('.about-video-card').count()!==2)throw Error('Vídeos não gravados no perfil.');
+  if(await visitor.locator('#launches').isVisible())throw Error('Lançamentos aparecem na página Sobre mim.');
+  // Bloqueia a rede do iframe sintético, verificando a criação do player sem depender de terceiros.
+  await visitor.route('https://www.youtube-nocookie.com/**',route=>route.fulfill({contentType:'text/html',body:'<html><body>Vídeo de teste</body></html>'}));
+  await visitor.locator('[data-about-play]').click();
+  await visitor.locator('#aboutVideoPlayer iframe').waitFor();
+  for(const width of [320,390,1280]){
+    await visitor.setViewportSize({width,height:844});
+    const bounds=await visitor.locator('#aboutPage').evaluate(el=>({scroll:el.scrollWidth,client:el.clientWidth}));
+    if(bounds.scroll>bounds.client+1)throw Error('Página Sobre mim transborda: '+JSON.stringify(bounds));
+  }
+  await visitor.setViewportSize({width:390,height:844});
+  await shot(visitor,'02a-sobre-mim');
+  await visitor.goto(BASE+'#imoveis');
+  await admin.click('[data-view="all"]');
+  await admin.click('[data-view="about"]');
+  await admin.locator('#aboutForm').waitFor();
+  if(await admin.locator('.about-admin-video').count()!==2)throw Error('Perfil não recuperado ao reabrir painel.');
+  await admin.locator('[data-about-remove="0"]').click();
+  await admin.click('#aboutForm [type=submit]');
+  await admin.locator('#aboutSaveStatus',{hasText:'salvos no site'}).waitFor({timeout:20000});
+  const profile=await admin.evaluate(async()=>{const db=await backend();return db.loadAboutProfile();});
+  if(profile.videos.length!==1||profile.videos[0].title!=='Apresentação de teste')throw Error('Remoção não persistiu.');
+  ok('perfil Sobre mim: edição, Instagram, vídeos, persistência e navegação');
+
   // Caixa de entrada: novos cadastros públicos são alertas persistentes até o atendimento.
   await admin.click('[data-view="dashboard"]');
   const count=admin.locator('#receivedCount');
