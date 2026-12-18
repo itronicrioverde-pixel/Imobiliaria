@@ -639,3 +639,53 @@ html{scroll-behavior:auto}
   #publicView .property-card-actions .property-wa-link{font-size:12px;padding:5px 6px;gap:5px;min-height:44px;height:44px}
   #publicView .property-card-actions .property-wa-link .wa-icon{width:18px;height:18px;flex-basis:18px}
 }
+
+/* Lançamentos: mantém os mesmos cards, fotos e colunas. Alinha os quatro campos
+   de texto por linha de cards, reservando apenas o espaço que o maior conteúdo usa. */
+#publicView :is(#launchGrid,.catalog-launch-group .property-development-grid)>a.launch-card{
+  align-self:stretch;min-width:0
+}
+#publicView :is(#launchGrid,.catalog-launch-group .property-development-grid)>a.launch-card:hover{
+  transform:none
+}
+#publicView :is(#launchGrid,.catalog-launch-group .property-development-grid)>a.launch-card>.launch-info{
+  flex:1;min-width:0
+}
+#publicView :is(#launchGrid,.catalog-launch-group .property-development-grid)>a.launch-card>.launch-info>small,
+#publicView :is(#launchGrid,.catalog-launch-group .property-development-grid)>a.launch-card>.launch-info>strong,
+#publicView :is(#launchGrid,.catalog-launch-group .property-development-grid)>a.launch-card>.launch-info>span{
+  min-width:0;overflow-wrap:anywhere
+}
+/* Mesma aparência do botão de interesse: o link do card continua abrindo o empreendimento. */
+#publicView :is(#launchGrid,.catalog-launch-group .property-development-grid)>a.launch-card .launch-open{
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  box-sizing:border-box;width:100%;min-height:46px;padding:6px 10px;
+  margin-top:auto;border-radius:12px;border:1px solid transparent;
+  background:#08783e;color:#fff!important;font-size:13px;line-height:1.2;
+  font-weight:650;text-align:center;white-space:normal;text-decoration:none
+}
+#publicView :is(#launchGrid,.catalog-launch-group .property-development-grid)>a.launch-card .launch-open>span{
+  font:inherit;color:inherit;flex:none
+}
+#publicView :is(#launchGrid,.catalog-launch-group .property-development-grid)>a.launch-card:is(:hover,:focus-visible) .launch-open{
+  background:#066736
+}
+@supports (grid-template-rows:subgrid){
+  #publicView :is(#launchGrid,.catalog-launch-group .property-development-grid)>a.launch-card{
+    display:grid;grid-row:span 5;grid-template-rows:subgrid;row-gap:0
+  }
+  #publicView :is(#launchGrid,.catalog-launch-group .property-development-grid)>a.launch-card>.launch-photo{
+    grid-row:1;align-self:start
+  }
+  #publicView :is(#launchGrid,.catalog-launch-group .property-development-grid)>a.launch-card>.launch-info{
+    display:grid;grid-row:2 / span 4;grid-template-rows:subgrid;align-items:start
+  }
+  #publicView :is(#launchGrid,.catalog-launch-group .property-development-grid)>a.launch-card .launch-open{
+    align-self:stretch;margin-top:6px
+  }
+}
+@media(max-width:767px){
+  #publicView :is(#launchGrid,.catalog-launch-group .property-development-grid)>a.launch-card .launch-open{
+    min-height:44px;font-size:12px;padding:5px 6px;gap:5px
+  }
+}

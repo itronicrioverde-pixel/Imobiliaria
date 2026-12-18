@@ -219,6 +219,72 @@ try {
   const pageText = await visitor2.locator('body').innerText();
   for (const secret of ['Fulano', '98888', '7777']) if (pageText.includes(secret)) throw new Error('Dado pessoal apareceu na página: ' + secret);
   await shot(visitor2, '03-visitante-portfolio');
+  // Lançamentos: mesmas fotos/colunas, linhas de metadados, título, descrição e ação
+  // compartilhadas entre cards lado a lado, incluindo crescimento dinâmico do texto.
+  const verifyLaunchRows=async (selector,width)=>{
+    const launchCards=visitor2.locator(selector+' > a.launch-card');
+    if(await launchCards.count()<2)throw Error('São necessários pelo menos dois lançamentos para comparar.');
+    const rows=await launchCards.evaluateAll(els=>els.map(el=>{
+      const rect=e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height};};
+      const photo=el.querySelector('.launch-photo'), info=el.querySelector('.launch-info');
+      const [meta,title,description,cta]=info.children;
+      const style=getComputedStyle(cta);
+      return {card:rect(el),photo:rect(photo),meta:rect(meta),title:rect(title),description:rect(description),cta:rect(cta),
+        label:cta.innerText,link:el.getAttribute('href'),color:style.color,bg:style.backgroundColor,overflow:cta.scrollWidth-cta.clientWidth};
+    }));
+    const near=(a,b)=>Math.abs(a-b)<=1;
+    for(const r of rows){
+      if(r.card.left< -1||r.card.right>width+1||r.cta.left<r.card.left||r.cta.right>r.card.right||r.cta.bottom>r.card.bottom||
+        r.title.top<r.meta.bottom-1||r.description.top<r.title.bottom-1||r.cta.top<r.description.bottom-1||
+        r.cta.height<44||r.overflow>1||!r.label.includes('Conhecer empreendimento')||!r.link.startsWith('#empreendimento-')||
+        r.color!=='rgb(255, 255, 255)'||!['rgb(8, 120, 62)','rgb(6, 103, 54)'].includes(r.bg))
+        throw Error('Card de lançamento desconfigurado em '+width+': '+JSON.stringify(r));
+      for(const other of rows.filter(x=>near(x.card.top,r.card.top))){
+        if(!['card','photo','meta','title','description','cta'].every(k=>near(other[k].top,r[k].top))||
+          !near(other.card.bottom,r.card.bottom)||!near(other.cta.bottom,r.cta.bottom))
+          throw Error('Linhas dos lançamentos desalinhadas em '+width+': '+JSON.stringify([r,other]));
+      }
+    }
+  };
+  for(const [hash,selector] of [['#imoveis','#allGrid .catalog-launch-group .property-development-grid'],['#inicio','#launchGrid']]){
+    await visitor2.goto(BASE+hash);
+    await visitor2.locator(selector+' > a.launch-card').first().waitFor({state:'visible'});
+    for(const width of [320,375,390,430,768,1024,1280,1536]){
+      await visitor2.setViewportSize({width,height:900});
+      await verifyLaunchRows(selector,width);
+    }
+    // Alterar somente a cópia de teste, sem escrever no banco, para provar que as
+    // linhas se adaptam a metadados, títulos e descrições arbitrariamente longos.
+    await visitor2.setViewportSize({width:390,height:844});
+    const launch=visitor2.locator(selector+' > a.launch-card').first();
+    const original=await launch.evaluate(el=>{
+      const fields=[...el.querySelector('.launch-info').children].slice(0,3);
+      const old=fields.map(e=>e.textContent);
+      fields[0].textContent+=' · Uma incorporadora de nome maior para testar a quebra em múltiplas linhas.';
+      fields[1].textContent+=' — Residencial de teste com um título mais extenso';
+      fields[2].textContent+=' · Uma descrição significativamente mais longa, sem cortar o conteúdo e sem modificar as fotos dos empreendimentos.';
+      return old;
+    });
+    for(const width of [375,390,1280]){
+      await visitor2.setViewportSize({width,height:900});
+      await verifyLaunchRows(selector,width);
+    }
+    await launch.evaluate((el,values)=>values.forEach((v,i)=>el.querySelector('.launch-info').children[i].textContent=v),original);
+    await visitor2.setViewportSize({width:390,height:844});
+    await verifyLaunchRows(selector,390);
+    await visitor2.locator(selector).screenshot({path:new URL('03b-lancamentos-'+hash.slice(1)+'-mobile.png',OUT).pathname});
+    await visitor2.setViewportSize({width:1280,height:900});
+    await visitor2.locator(selector).screenshot({path:new URL('03c-lancamentos-'+hash.slice(1)+'-desktop.png',OUT).pathname});
+    const dest=await launch.getAttribute('href');
+    await launch.locator('.launch-open').click();
+    await visitor2.waitForURL(url=>url.hash===dest);
+    await visitor2.goto(BASE+hash);
+  }
+  await visitor2.goto(BASE+'#imoveis');
+  await visitor2.setViewportSize({width:390,height:844});
+  await visitor2.locator('#allGrid .capture-listing').first().waitFor({timeout:20000});
+  ok('lançamentos: títulos, textos e botão verde alinhados por linha em oito larguras, inclusive com texto aumentado e navegação do link');
+
   const framed=await visitor2.locator('#allGrid [data-listing-gallery] img').first().evaluate(img=>({fit:img.style.objectFit,position:img.style.objectPosition,zoom:img.style.transform,src:img.getAttribute('src')}));
   if(framed.fit!=='cover'||framed.position!=='50% 15%'||framed.zoom!=='scale(1.25)'||framed.src!==originalListingPhoto)throw Error('Enquadramento não persistiu no anúncio.');
   ok('ajuste de posição e zoom publicado sem modificar o arquivo');
