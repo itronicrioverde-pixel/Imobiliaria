@@ -107,6 +107,10 @@ try {
   console.log('Configuração e materiais:');
   await check('visitante lê configuração', assertSucceeds(getDoc(doc(visitor, 'config', 'site'))));
   await check('visitante NÃO altera configuração', assertFails(setDoc(doc(visitor, 'config', 'site'), { x: 1 })));
+  const profile={bio:'Perfil de teste',instagram:'https://www.instagram.com/perfil_teste/',videos:[]};
+  await check('visitante NÃO edita perfil público',assertFails(setDoc(doc(visitor,'config','aboutProfile'),profile)));
+  await check('admin salva perfil público',assertSucceeds(setDoc(doc(admin,'config','aboutProfile'),profile)));
+  await check('visitante lê perfil público',assertSucceeds(getDoc(doc(visitor,'config','aboutProfile'))));
   await check('visitante NÃO envia material', assertFails(setDoc(doc(visitor, 'materials', 'm'), { pid: 'duo' })));
   await check('admin salva configuração', assertSucceeds(setDoc(doc(admin, 'config', 'site'), { projectVisibility: { duo: true } }, { merge: true })));
   await check('pasta desconhecida fica fechada', assertFails(getDocs(collection(admin, 'qualquerCoisa'))));

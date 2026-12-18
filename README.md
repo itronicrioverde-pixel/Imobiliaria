@@ -25,6 +25,12 @@ Projeto Firebase: `imobiliario-e62c6` (plano gratuito).
 - Arquivos válidos são adicionados mesmo quando outros são rejeitados. A tela informa o resultado e permite nova seleção. HEIC depende da decodificação do navegador; se não abrir, exporte como JPG ou PNG.
 - Fotos de imóveis sem publicação autorizada permanecem privadas. Materiais de empreendimentos também aceitam múltiplos arquivos em uma operação. A fachada prepara cada foto separadamente e publica a lista ordenada por referência, sem transportar todas as imagens num único lote de gravação.
 
+## Sobre mim e vídeos
+- O botão "Sobre mim" no cabeçalho e no rodapé abre o perfil de Rogério, com foto oficial, apresentação e credenciais.
+- No painel, "Sobre mim e vídeos" permite editar a apresentação, cadastrar o Instagram e adicionar, ordenar, editar ou remover até 20 vídeos.
+- Use links HTTPS de YouTube, Vimeo, Reels/posts do Instagram ou arquivos MP4 hospedados online. Os Reels abrem no Instagram; outros formatos compatíveis reproduzem na página sob demanda. Arquivos grandes não são enviados ao Firestore.
+- O perfil público fica em `config/aboutProfile`. Visitantes podem ler; somente o administrador autenticado pode alterar. O Instagram fica oculto enquanto não houver um perfil válido cadastrado.
+
 ## Estrutura
 - `index.html` — página; `css/site.css` — visual; `img/` — imagens.
 - `js/site.js` — site e painel; `js/capa.js` — carrossel da fachada; `js/db.js` — banco e login.

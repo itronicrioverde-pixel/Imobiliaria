@@ -378,6 +378,14 @@ export async function deleteOffer(id) {
 
 /* ------------------ Configuração do site, materiais e fachada ------------------ */
 
+export async function loadAboutProfile() {
+  const snapshot=await getDoc(doc(db,'config','aboutProfile'));
+  return snapshot.exists()?snapshot.data():null;
+}
+export async function saveAboutProfile(profile) {
+  await setDoc(doc(db,'config','aboutProfile'),clean(profile));
+}
+
 export async function saveConfig(patch) {
   await setDoc(doc(db, 'config', 'site'), clean(patch), { merge: true });
 }
