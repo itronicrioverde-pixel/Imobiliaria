@@ -8,7 +8,9 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=v=>Number(v)>0?Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'Não informado';
 const date=v=>v?new Date(v.length===10?v+'T12:00:00':v).toLocaleDateString('pt-BR'):'—';
 const TYPES=['Casa','Apartamento','Terreno ou lote','Imóvel comercial','Imóvel rural','Imóvel industrial','Outro / indefinido'];
-const SEG=['Alto padrão','Médio padrão','Econômico','Lançamentos','Loteamentos','Comercial','Rural','A definir'];
+const SEG=['Alto padrão','Médio padrão','Econômico','Lançamentos','Lotes e terrenos','Comercial','Rural','A definir'];
+// Preserva a classificação dos cadastros gravados antes da mudança de nome.
+const currentSegment=s=>s==='Loteamentos'?'Lotes e terrenos':s;
 const STATUS=['Nova captação','Em atendimento','Em avaliação','Em negociação','Concluído','Arquivado'];
 const GOALS={comprar:'Comprador',vender:'Proprietário',investir:'Investidor',atendimento:'Atendimento'};
 // Os dados vêm do banco (js/db.js). records = cadastros privados (só o admin carrega);
@@ -227,7 +229,7 @@ dialog.addEventListener('close',()=>{stopDictation();session++;photoBusy=false})
 let view='dashboard',filter={q:'',goal:'',segment:'',status:''};const NAV=[['dashboard','Visão geral'],['all','Todas as captações'],['preCaptures','Pré-captações'],['comprar','Compradores'],['waitingProperty','Aguardando imóvel'],['vender','Imóveis / proprietários'],['investir','Investidores'],['pipeline','Funil de vendas'],['matches','Cruzamento de clientes'],['offers','Oportunidades do site'],['agenda','Agenda'],['materials','Materiais dos empreendimentos'],['locations','Base de empreendimentos'],['facades','Fachada e capa do site'],['settings','Dados e exportação']];
 function openAdmin(){location.hash='gestao';route()}
 function route(){const admin=location.hash==='#gestao';$('#publicView').hidden=admin;$('#adminView').hidden=!(admin&&isAdmin);$('#loginView').hidden=!(admin&&!isAdmin);if(admin&&isAdmin)renderAdmin();if(admin&&!isAdmin)setTimeout(()=>$('#loginUser')?.focus(),50)}
-async function reloadAdminData(){if(!isAdmin)return;adminLoading=true;if(!$('#adminView').hidden)renderAdmin();try{const db=await backend();const [leads,allOffers]=await Promise.all([db.loadLeads(),db.loadOffers(true)]);records=leads;offers=allOffers;try{preCaptures=await db.loadPreCaptures();preCaptureError=false;}catch(e){preCaptureError=true;console.error('Pré-captações indisponíveis:',e);}}catch(e){console.error(e);toast('Não foi possível carregar os cadastros. Confira a internet.');}finally{adminLoading=false;if(!$('#adminView').hidden)renderAdmin();}}
+async function reloadAdminData(){if(!isAdmin)return;adminLoading=true;if(!$('#adminView').hidden)renderAdmin();try{const db=await backend();const [leads,allOffers]=await Promise.all([db.loadLeads(),db.loadOffers(true)]);records=leads.map(r=>({...r,segment:currentSegment(r.segment)}));offers=allOffers;try{preCaptures=await db.loadPreCaptures();preCaptureError=false;}catch(e){preCaptureError=true;console.error('Pré-captações indisponíveis:',e);}}catch(e){console.error(e);toast('Não foi possível carregar os cadastros. Confira a internet.');}finally{adminLoading=false;if(!$('#adminView').hidden)renderAdmin();}}
 $('#loginForm').onsubmit=async e=>{e.preventDefault();const btn=$('#loginForm [type=submit]'),msg=$('#loginError');btn.disabled=true;msg.hidden=true;try{const db=await backend();await db.login($('#loginUser').value,$('#loginPass').value);$('#loginPass').value='';}catch(error){msg.textContent=friendlyError(error,'Não foi possível entrar. Tente de novo.');msg.hidden=false;}finally{btn.disabled=false}};
 $('#logoutBtn').onclick=async()=>{const db=await backend();await db.logout();records=[];preCaptures=[];editingPreCapture='';pendingConversionId='';location.hash='inicio';route();toast('Você saiu do painel.')};
 $('#loginBack').onclick=()=>{location.hash='inicio';route()};

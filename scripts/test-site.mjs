@@ -102,9 +102,27 @@ try {
   await shot(admin, '02-admin-cadastros');
   ok('admin entrou com usuário "admin" e senha e viu o cadastro do cliente');
 
+  // Registros antigos continuam classificados no segmento com o novo nome.
+  await admin.evaluate(async()=>{
+    const db=await backend();
+    const legacy=(await db.loadLeads()).find(r=>r.name==='Fulano Proprietario Teste');
+    await db.saveLead({...legacy,segment:'Loteamentos'});
+    await reloadAdminData();
+  });
+  await admin.click('[data-view="dashboard"]');
+  const landSegment=admin.locator('[data-segment="Lotes e terrenos"]');
+  if(await landSegment.locator('strong').innerText()!=='1')throw Error('Cadastro antigo não aparece no novo segmento.');
+  await landSegment.click();
+  if(await admin.locator('[data-filter="segment"]').inputValue()!=='Lotes e terrenos')throw Error('Filtro do segmento incorreto.');
+  await admin.locator('tr',{hasText:'Fulano Proprietario Teste'}).waitFor();
+  if(!(await admin.locator('tr',{hasText:'Fulano Proprietario Teste'}).innerText()).includes('Lotes e terrenos'))throw Error('Nome antigo apresentado na listagem.');
+  ok('segmento antigo permanece classificado e filtrável como Lotes e terrenos');
+
   // 4) Admin abre a ficha, coloca foto e publica.
   await admin.click('#adminContent [data-detail]');
   await admin.locator('#detailForm').waitFor();
+  const segmentSelect=admin.locator('#detailForm [name=segment]');
+  if(await segmentSelect.inputValue()!=='Lotes e terrenos'||await segmentSelect.locator('option',{hasText:'Loteamentos'}).count())throw Error('Opção de segmento incorreta na ficha.');
   await admin.setInputFiles('#detailForm [data-gallery-upload]', PHOTO);
   await admin.locator('#detailForm [data-gallery-count]', { hasText: '1 / 10' }).waitFor({ timeout: 20000 });
   const originalListingPhoto=await admin.locator('#detailForm .photo-frame-thumbnail img').getAttribute('src');
@@ -129,7 +147,9 @@ try {
   await admin.check('#detailForm [name=featured]');
   await admin.click('#detailForm [type=submit]');
   await expectToast(admin, 'Alterações salvas');
-  ok('admin colocou foto, publicou e destacou em Oportunidades');
+  const savedSegment=await admin.evaluate(async()=>{ const db=await backend();return (await db.loadLeads()).find(r=>r.name==='Fulano Proprietario Teste').segment; });
+  if(savedSegment!=='Lotes e terrenos')throw Error('Novo segmento não foi salvo.');
+  ok('admin colocou foto, publicou e destacou em Oportunidades; novo segmento salvo');
 
   // 5) Visitante (outro navegador) vê o imóvel sem dados pessoais.
   const visitor2 = await newPage({ width: 390, height: 844 });
