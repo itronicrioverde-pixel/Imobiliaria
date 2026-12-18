@@ -541,23 +541,22 @@ function supportedPhotoFile(file){
   return !!file&&(['image/jpeg','image/png','image/webp','image/heic','image/heif','image/heic-sequence','image/heif-sequence','image/avif'].includes(file.type)||((!file.type||file.type==='application/octet-stream')&&/\.(jpe?g|png|webp|heic|heif|avif)$/i.test(file.name)));
 }
 function photoOpenError(file){return Error(/\.(heic|heif)$/i.test(file.name)||/heic|heif/i.test(file.type)?'HEIC não aberto neste navegador. Exporte a foto como JPG ou PNG.':'Não foi possível abrir esta foto.');}
-async function preparePhotoBatch(files,capacity,read,progress){
-  const accepted=[],failed=[];let overflow=0;
+async function preparePhotoBatch(files,read,progress){
+  const accepted=[],failed=[];
   for(let i=0;i<files.length;i++){
-    if(accepted.length>=capacity){overflow=files.length-i;break;}
     progress?.(i+1,files.length);
     try{accepted.push(await read(files[i]));}catch(e){failed.push({name:files[i].name,reason:e.message||'Arquivo inválido'});}
   }
-  const message=[accepted.length?(accepted.length===1?'1 foto adicionada.':accepted.length+' fotos adicionadas.'):'Nenhuma foto adicionada.',overflow?overflow+' fora do limite disponível.':'',failed.length?failed.length+' não adicionada(s): '+failed.slice(0,3).map(f=>f.name+' — '+f.reason).join('; ')+(failed.length>3?'…':''):''].filter(Boolean).join(' ');
-  return {accepted,failed,overflow,message};
+  const message=[accepted.length?(accepted.length===1?'1 foto adicionada.':accepted.length+' fotos adicionadas.'):'Nenhuma foto adicionada.',failed.length?failed.length+' não adicionada(s): '+failed.slice(0,3).map(f=>f.name+' — '+f.reason).join('; ')+(failed.length>3?'…':''):''].filter(Boolean).join(' ');
+  return {accepted,failed,message};
 }
-function galleryEditorMarkup(){return `<div class="admin-edit-group"><b>Fotos do imóvel</b><p class="check-note">Adicione fotos autorizadas, escolha a capa, ajuste o enquadramento, ordene ou remova. A galeria ampliada sempre mostra a foto inteira.</p><label class="field"><span>Selecione várias fotos de uma vez</span><input class="gallery-admin-input bulk-photo-input" type="file" accept="image/*" multiple data-gallery-upload></label><p class="check-note">Selecione as fotos desejadas na mesma janela ou biblioteca do celular.</p><div class="gallery-count" data-gallery-count></div><p class="bulk-photo-status" data-gallery-status role="status" aria-live="polite"></p><div class="admin-gallery" data-gallery-list></div><div data-frame-editor hidden></div><p class="check-note">Até 10 fotos por imóvel. A preparação de novas fotos pode comprimir o arquivo; o ajuste de enquadramento não altera os pixels. Salve o anúncio para aplicar.</p></div>`}
+function galleryEditorMarkup(){return `<div class="admin-edit-group"><b>Fotos do imóvel</b><p class="check-note">Adicione fotos autorizadas, escolha a capa, ajuste o enquadramento, ordene ou remova. A galeria ampliada sempre mostra a foto inteira.</p><label class="field"><span>Selecione várias fotos de uma vez</span><input class="gallery-admin-input bulk-photo-input" type="file" accept="image/*" multiple data-gallery-upload></label><p class="check-note">Selecione as fotos desejadas na mesma janela ou biblioteca do celular.</p><div class="gallery-count" data-gallery-count></div><p class="bulk-photo-status" data-gallery-status role="status" aria-live="polite"></p><div class="admin-gallery" data-gallery-list></div><div data-frame-editor hidden></div><p class="check-note">Adicione quantas fotos precisar. A preparação de novas fotos pode comprimir o arquivo; o ajuste de enquadramento não altera os pixels. Salve o anúncio para aplicar.</p></div>`}
 function bindGalleryEditor(form,initial,initialFrames=[]){
   let photos=[...initial],frames=photos.map((p,i)=>normalizedPhotoFrame(initialFrames?.[i])),busy=false,active=-1,draft=null;
   const list=form.querySelector('[data-gallery-list]'),input=form.querySelector('[data-gallery-upload]'),count=form.querySelector('[data-gallery-count]'),status=form.querySelector('[data-gallery-status]'),editor=form.querySelector('[data-frame-editor]');
   function closeEditor(){active=-1;draft=null;editor.hidden=true;editor.innerHTML='';}
   function draw(){
-    count.textContent=photos.length+' / 10 fotos · primeira foto é a capa';
+    count.textContent=photos.length+' '+(photos.length===1?'foto':'fotos')+' · primeira foto é a capa';
     list.innerHTML=photos.map((p,i)=>`<div class="admin-gallery-card ${i===0?'is-cover':''}"><div class="photo-frame-thumbnail"><img src="${esc(p)}" style="${photoFrameStyle(frames[i])}" alt="Foto ${i+1}"></div><div class="photo-caption">${i===0?'Capa':'Foto '+(i+1)}</div><div class="photo-actions"><button type="button" class="subtle-btn" data-gadjust="${i}">Ajustar foto</button>${i?`<button type="button" class="subtle-btn" data-gcover="${i}">Definir capa</button><button type="button" class="subtle-btn" data-gup="${i}" aria-label="Mover para antes">←</button>`:''}${i<photos.length-1?`<button type="button" class="subtle-btn" data-gdown="${i}" aria-label="Mover para depois">→</button>`:''}<button type="button" class="subtle-btn danger" data-gremove="${i}">Remover</button></div></div>`).join('')||'<p class="check-note">Nenhuma foto adicionada.</p>';
   }
   function openEditor(i){
@@ -599,7 +598,7 @@ function bindGalleryEditor(form,initial,initialFrames=[]){
     else if(d.gdown!==undefined){let i=+d.gdown;[photos[i+1],photos[i]]=[photos[i],photos[i+1]];[frames[i+1],frames[i]]=[frames[i],frames[i+1]];}
     draw();
   };
-  input.onchange=async()=>{if(busy)return;const files=[...input.files];if(!files.length)return;closeEditor();busy=true;input.disabled=true;try{const batch=await preparePhotoBatch(files,Math.max(0,10-photos.length),file=>readOfferPhoto(file,true),(i,n)=>{status.textContent='Preparando foto '+i+' de '+n+'…';});photos.push(...batch.accepted);frames.push(...batch.accepted.map(()=>normalizedPhotoFrame()));draw();status.textContent=batch.message;}catch(e){status.textContent=e.message||'Falha ao carregar fotos.';}finally{busy=false;input.disabled=false;input.value=''}};
+  input.onchange=async()=>{if(busy)return;const files=[...input.files];if(!files.length)return;closeEditor();busy=true;input.disabled=true;try{const batch=await preparePhotoBatch(files,file=>readOfferPhoto(file,true),(i,n)=>{status.textContent='Preparando foto '+i+' de '+n+'…';});photos.push(...batch.accepted);frames.push(...batch.accepted.map(()=>normalizedPhotoFrame()));draw();status.textContent=batch.message;}catch(e){status.textContent=e.message||'Falha ao carregar fotos.';}finally{busy=false;input.disabled=false;input.value=''}};
   draw();return {get photos(){return [...photos]},get frames(){return frames.map(normalizedPhotoFrame)},get busy(){return busy||active!==-1}};
 }
 

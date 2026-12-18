@@ -583,3 +583,10 @@ html{scroll-behavior:auto}
 .bulk-photo-status{color:#586b60;font-size:12px;line-height:1.45;overflow-wrap:anywhere;margin:5px 0;}
 .bulk-photo-status:empty{display:none;}
 @media(max-width:600px){.bulk-photo-input{font-size:14px;}.bulk-photo-input::file-selector-button{padding:9px 8px;margin-right:5px;font-size:12px;}}
+
+/* Galerias grandes: os indicadores continuam acessíveis sem alargar a tela. */
+.facade-nav{max-width:calc(100% - 20px);}
+.facade-nav>button{flex-shrink:0;}
+.facade-dots{min-width:0;overflow-x:auto;scrollbar-width:none;}
+.facade-dots::-webkit-scrollbar{display:none;}
+.facade-dots button{flex-shrink:0;}

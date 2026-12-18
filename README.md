@@ -21,9 +21,9 @@ Projeto Firebase: `imobiliario-e62c6` (plano gratuito).
 - Testes: `npm run test:rules` e `npm run test:site` (emuladores, sem alterar a produção).
 
 ## Fotos em lote
-- No cadastro manual de imóvel, na ficha, nas oportunidades e na fachada, selecione várias fotos numa única janela de arquivos ou biblioteca do celular. O limite das galerias permanece de 10 (incluindo a original da fachada).
-- Arquivos válidos são adicionados mesmo quando outros são rejeitados ou ultrapassam a capacidade. A tela informa o resultado e permite nova seleção. HEIC depende da decodificação do navegador; se não abrir, exporte como JPG ou PNG.
-- Fotos de imóveis sem publicação autorizada permanecem privadas. Materiais de empreendimentos também aceitam múltiplos arquivos em uma operação.
+- No cadastro manual de imóvel, na ficha, nas oportunidades e na fachada, selecione várias fotos numa única janela de arquivos ou biblioteca do celular. Não há limite fixo de quantidade de fotos; o armazenamento, o tamanho de cada arquivo e as cotas técnicas do Firebase continuam aplicáveis.
+- Arquivos válidos são adicionados mesmo quando outros são rejeitados. A tela informa o resultado e permite nova seleção. HEIC depende da decodificação do navegador; se não abrir, exporte como JPG ou PNG.
+- Fotos de imóveis sem publicação autorizada permanecem privadas. Materiais de empreendimentos também aceitam múltiplos arquivos em uma operação. A fachada prepara cada foto separadamente e publica a lista ordenada por referência, sem transportar todas as imagens num único lote de gravação.
 
 ## Estrutura
 - `index.html` — página; `css/site.css` — visual; `img/` — imagens.

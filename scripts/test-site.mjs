@@ -14,6 +14,7 @@ const SENHA = 'SenhaDeTeste-2026';
 const PHOTO = new URL('img/og-capa.jpg', ROOT).pathname;
 const PHOTO2 = new URL('img/duo-hall.webp', ROOT).pathname;
 const PHOTO3 = new URL('img/duo-fitness.webp', ROOT).pathname;
+const extraPhotos=async n=>{const buffer=await readFile(new URL('img/logo-apehouse.png',ROOT));return Array.from({length:n},(_,i)=>({name:'foto-teste-'+i+'.png',mimeType:'image/png',buffer}));};
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.txt': 'text/plain' };
 
 await mkdir(OUT, { recursive: true });
@@ -172,13 +173,14 @@ try {
   const segmentSelect=admin.locator('#detailForm [name=segment]');
   if(await segmentSelect.inputValue()!=='Lotes e terrenos'||await segmentSelect.locator('option',{hasText:'Loteamentos'}).count())throw Error('Opção de segmento incorreta na ficha.');
   await admin.setInputFiles('#detailForm [data-gallery-upload]', [PHOTO,PHOTO2]);
-  await admin.locator('#detailForm [data-gallery-count]', { hasText: '2 / 10' }).waitFor({ timeout: 20000 });
+  await admin.locator('#detailForm [data-gallery-count]', { hasText: '2 fotos' }).waitFor({ timeout: 20000 });
   await admin.setInputFiles('#detailForm [data-gallery-upload]', [{name:'invalida.heic',mimeType:'image/heic',buffer:Buffer.from('arquivo inválido')},{name:'foto-valida.webp',mimeType:'image/webp',buffer:await readFile(PHOTO3)}]);
-  await admin.locator('#detailForm [data-gallery-count]', { hasText: '3 / 10' }).waitFor({ timeout: 20000 });
+  await admin.locator('#detailForm [data-gallery-count]', { hasText: '3 fotos' }).waitFor({ timeout: 20000 });
   await admin.locator('#detailForm [data-gallery-status]', {hasText:'invalida.heic'}).waitFor();
-  const capacity=await admin.evaluate(async()=>preparePhotoBatch([1,2,3,4].map(n=>({name:String(n)})),2,async f=>f.name));
-  if(capacity.accepted.length!==2||capacity.overflow!==2)throw Error('Lote acima do limite descartou fotos válidas.');
-  ok('galeria aceita várias fotos numa escolha, preserva as válidas quando uma falha e respeita a capacidade');
+  await admin.setInputFiles('#detailForm [data-gallery-upload]',await extraPhotos(10));
+  await admin.locator('#detailForm [data-gallery-count]',{hasText:'13 fotos'}).waitFor({timeout:30000});
+  if(await admin.locator('#detailForm [data-gallery-list] img').count()!==13)throw Error('A ficha limitou as fotos a dez.');
+  ok('galeria aceita lote com mais de dez fotos e preserva as válidas quando uma falha');
   const originalListingPhoto=await admin.locator('#detailForm .photo-frame-thumbnail img').first().getAttribute('src');
   await admin.click('#detailForm [data-gadjust="0"]');
   await admin.selectOption('#detailForm [data-frame-fit]','cover');
@@ -210,9 +212,9 @@ try {
   await visitor2.goto(BASE + '#imoveis');
   await visitor2.locator('#allGrid .capture-listing').first().waitFor({ timeout: 20000 });
   const card = await visitor2.locator('#allGrid').innerText();
-  if(!card.includes('3 fotos'))throw Error('As três fotos não foram publicadas.');
+  if(!card.includes('13 fotos'))throw Error('As treze fotos não foram publicadas.');
   const savedPhotos=await admin.evaluate(async()=>{const db=await backend();const lead=(await db.loadLeads()).find(r=>r.name==='Fulano Proprietario Teste');return (await db.getPhotos('listing:'+lead.id,true)).length;});
-  if(savedPhotos!==3)throw Error('Lote de fotos do imóvel não persistiu no banco.');
+  if(savedPhotos!==13)throw Error('As 13 fotos não persistiram no banco.');
   if (!card.includes('Jardim Europa')) throw new Error('Card sem o bairro.');
   const pageText = await visitor2.locator('body').innerText();
   for (const secret of ['Fulano', '98888', '7777']) if (pageText.includes(secret)) throw new Error('Dado pessoal apareceu na página: ' + secret);
@@ -270,7 +272,9 @@ try {
   await admin.fill('#offerForm [name=title]', 'Lote de teste no Green Park');
   await admin.fill('#offerForm [name=development]', 'residencial teste vitrine');
   await admin.setInputFiles('#offerForm [data-gallery-upload]', [PHOTO,PHOTO2]);
-  await admin.locator('#offerForm [data-gallery-count]', { hasText: '2 / 10' }).waitFor({ timeout: 20000 });
+  await admin.locator('#offerForm [data-gallery-count]', { hasText: '2 fotos' }).waitFor({ timeout: 20000 });
+  await admin.setInputFiles('#offerForm [data-gallery-upload]',await extraPhotos(10));
+  await admin.locator('#offerForm [data-gallery-count]',{hasText:'12 fotos'}).waitFor({timeout:30000});
   await admin.click('#offerForm [data-gadjust="0"]');
   await admin.selectOption('#offerForm [data-frame-fit]','contain');
   await admin.click('#offerForm [data-frame-apply]');
@@ -282,6 +286,7 @@ try {
   await visitor2.locator('#oppGrid', { hasText: 'Lote de teste no Green Park' }).waitFor({ timeout: 20000 });
   const offered=visitor2.locator('#oppGrid .launch-card',{hasText:'Lote de teste no Green Park'}).locator('.listing-photo-btn img');
   if(await offered.evaluate(el=>el.style.objectFit)!=='contain')throw Error('Foto inteira não aplicada na oportunidade.');
+  if(!(await visitor2.locator('#oppGrid .launch-card',{hasText:'Lote de teste no Green Park'}).innerText()).includes('12 fotos'))throw Error('Oportunidade não publicou as doze fotos.');
   const group=visitor2.locator('#oppGrid [data-development-group="residencialtestevitrine"]');
   if(await group.locator('.launch-card').count()!==2)throw Error('Unidades do mesmo empreendimento não foram agrupadas.');
   ok('oportunidade e captação do mesmo empreendimento aparecem juntas, mesmo com grafia em minúsculas');
@@ -292,13 +297,17 @@ try {
   // 7) Fachada: nova foto vai para o carrossel de todos.
   await admin.click('[data-view="facades"]');
   await admin.setInputFiles('#facadeUpload', [PHOTO,PHOTO2]);
-  await admin.locator('#facadeCount', { hasText: '4 / 10' }).waitFor({ timeout: 20000 });
+  await admin.locator('#facadeCount', { hasText: '4 fotos' }).waitFor({ timeout: 20000 });
+  await admin.setInputFiles('#facadeUpload',await extraPhotos(8));
+  await admin.locator('#facadeCount',{hasText:'12 fotos'}).waitFor({timeout:30000});
   await admin.click('#facadeSave');
   await expectToast(admin, 'Capa e galeria salvas');
   await visitor2.goto(BASE + '#inicio');
   await visitor2.reload();
-  await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 4, null, { timeout: 20000 });
-  ok('foto nova da fachada aparece no carrossel para o visitante');
+  await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 12, null, { timeout: 20000 });
+  const facadeBounds=await visitor2.locator('#facadeNav').evaluate(el=>{const b=el.getBoundingClientRect();return {left:b.left,right:b.right,width:innerWidth};});
+  if(facadeBounds.left< -1||facadeBounds.right>facadeBounds.width+1)throw Error('Muitos indicadores desalinhados no celular.');
+  ok('fachada publica doze fotos sem desalinhamento no celular');
 
   // 7b) Imagem real em 4K acima do limite de um documento: upload, capa e leitura pública.
   // JPEG válido de 3840 x 2160, com segmentos COM de tamanho controlado.
@@ -334,7 +343,7 @@ try {
     name: 'teste-fachada-4k.jpg', mimeType: 'image/jpeg',
     buffer: Buffer.from(large4k.split(',')[1], 'base64'),
   });
-  await admin.locator('#facadeCount', { hasText: '5 / 10' }).waitFor({ timeout: 20000 });
+  await admin.locator('#facadeCount', { hasText: '13 fotos' }).waitFor({ timeout: 20000 });
   const largeCard = admin.locator('.admin-gallery-card', { hasText: 'teste-fachada-4k.jpg' });
   await largeCard.locator('[data-facade-cover]').click();
   const saveFacadeAndConfirm = async () => {
@@ -348,7 +357,7 @@ try {
   if (previewSrc !== large4k) throw Error('A imagem compatível foi alterada na prévia: ' + JSON.stringify({input:large4k.length,preview:previewSrc?.length,type:previewSrc?.slice(0,30)}));
   await saveFacadeAndConfirm();
   await visitor2.reload();
-  await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 5, null, { timeout: 30000 });
+  await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 13, null, { timeout: 30000 });
   const loaded = await visitor2.locator('#inicio .hero-media img').first().evaluate(async img => {
     await img.decode();
     return {src: img.getAttribute('src'), width:img.naturalWidth,height:img.naturalHeight,alt:img.alt};
@@ -358,13 +367,13 @@ try {
   await admin.reload();
   await admin.locator('#adminView').waitFor({ state: 'visible', timeout: 20000 });
   await admin.click('[data-view="facades"]');
-  await admin.locator('#facadeCount', { hasText: '5 / 10' }).waitFor({ timeout: 20000 });
+  await admin.locator('#facadeCount', { hasText: '13 fotos' }).waitFor({ timeout: 20000 });
   const restored = admin.locator('.admin-gallery-card', { hasText: 'teste-fachada-4k.jpg' });
   if (!(await restored.getAttribute('class')).includes('is-cover')) throw Error('A capa não persistiu após recarregar.');
   await restored.locator('[data-facade-remove]').click();
   await saveFacadeAndConfirm();
   await visitor2.reload();
-  await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 4, null, { timeout: 20000 });
+  await visitor2.waitForFunction(() => document.querySelectorAll('#facadeDots button').length === 12, null, { timeout: 20000 });
   ok('capa 4K persistiu após recarga e remoção preservou as outras fotos');
 
   // 7d) Duplicar imóvel dentro da ficha, sem publicar ou copiar mídias.
@@ -434,13 +443,15 @@ try {
   await admin.selectOption('#wizardForm [name=relationship]','Proprietário');
   await admin.check('#wizardForm [name=consent]');
   await admin.setInputFiles('#wizardForm [data-gallery-upload]',[PHOTO,PHOTO2]);
-  await admin.locator('#wizardForm [data-gallery-count]',{hasText:'2 / 10'}).waitFor({timeout:20000});
+  await admin.locator('#wizardForm [data-gallery-count]',{hasText:'2 fotos'}).waitFor({timeout:20000});
+  await admin.setInputFiles('#wizardForm [data-gallery-upload]',await extraPhotos(10));
+  await admin.locator('#wizardForm [data-gallery-count]',{hasText:'12 fotos'}).waitFor({timeout:30000});
   await admin.click('#continueStep');
   await admin.locator('#wizard',{hasText:'CADASTRO ENVIADO'}).waitFor({timeout:20000});
   const privatePhotos=await admin.evaluate(async()=>{const db=await backend();const lead=(await db.loadLeads()).find(r=>r.name==='Imovel lote de fotos teste');return {private:(await db.getPhotos('listing:'+lead.id,false)).length,published:(await db.getPhotos('listing:'+lead.id,true)).length};});
-  if(privatePhotos.private!==2||privatePhotos.published!==0)throw Error('Fotos do cadastro privado não persistiram ou foram publicadas.');
+  if(privatePhotos.private!==12||privatePhotos.published!==0)throw Error('Fotos do cadastro privado não persistiram ou foram publicadas.');
   await admin.click('#wizard [data-close="flow"]');
-  ok('nova captação manual salva duas fotos juntas sem exposição pública');
+  ok('nova captação manual salva doze fotos juntas sem exposição pública');
 
   await admin.click('[data-view="materials"]');
   await admin.fill('#matTitle','Teste lote de imagens');

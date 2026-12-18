@@ -84,7 +84,7 @@ service cloud.firestore {
           || get(/databases/$(database)/documents/incomingLeads/$(listingId)).data.record.publicUnitConsent == true)
         && (!request.resource.data.keys().hasAny(['publicBalance','publicInstallment','publicRemaining','publicInstallmentPaid','publicInstallmentTotal','publicBalloonAmount','publicBalloonPaid','publicBalloonTotal','publicBalanceDate','publicTransfer'])
           || get(/databases/$(database)/documents/incomingLeads/$(listingId)).data.record.publicTermsConsent == true)
-        && (!request.resource.data.keys().hasAny(['photoFrames']) || (request.resource.data.photoFrames is list && request.resource.data.photoFrames.size() <= 10));
+        && (!request.resource.data.keys().hasAny(['photoFrames']) || request.resource.data.photoFrames is list);
       allow delete: if isAdmin();
     }
 

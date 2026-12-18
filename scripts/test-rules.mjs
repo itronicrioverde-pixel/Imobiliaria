@@ -78,6 +78,8 @@ try {
   await check('admin NÃO publica endereço na vitrine', assertFails(setDoc(doc(admin, 'publicListings', leadId), { ...listing, address: 'Rua X' })));
   await check('admin publica imóvel sem dados pessoais', assertSucceeds(setDoc(doc(admin, 'publicListings', leadId), listing)));
   await check('visitante vê a vitrine', assertSucceeds(getDocs(collection(visitor, 'publicListings'))));
+  await check('ADMIN publica galeria acima de dez fotos',assertSucceeds(setDoc(doc(admin,'publicListings',leadId),{...listing,photoCount:13,photoFrames:Array.from({length:13},()=>({fit:'contain',x:50,y:50,zoom:1}))})));
+  await check('regras ainda rejeitam enquadramento fora de lista',assertFails(setDoc(doc(admin,'publicListings',leadId),{...listing,photoFrames:'inválido'})));
 
   const extendedListing={...listing,builder:'Construtora Teste',publicFeatures:'Área de lazer',publicAddress:'Avenida Teste',publicNumber:'100',publicCep:'75912-500',publicUnit:'Andar 4',publicBalance:'100000',publicInstallment:'1500'};
   await check('endereço exato exige autorização específica',assertFails(setDoc(doc(admin,'publicListings',leadId),{...listing,publicAddress:'Avenida Teste'})));

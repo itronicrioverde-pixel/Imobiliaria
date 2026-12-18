@@ -322,7 +322,7 @@ const safeVideos = list => (Array.isArray(list) ? list : [])
   .filter(v => v && v.kind !== 'local' && typeof v.url === 'string')
   .map(v => ({ id: String(v.id), title: String(v.title || 'Vídeo').slice(0, 100), kind: String(v.kind), url: v.url }));
 
-const safePhotoFrames = (frames, count) => Array.from({length:Math.min(10,count)},(_,i)=>{
+const safePhotoFrames = (frames, count) => Array.from({length:count},(_,i)=>{
   const v=Array.isArray(frames)?frames[i]||{}:{};
   const num=(x,f,min,max)=>typeof x==='number'&&Number.isFinite(x)?Math.min(max,Math.max(min,x)):f;
   return {fit:v.fit==='cover'?'cover':'contain',x:num(v.x,50,0,100),y:num(v.y,50,0,100),zoom:num(v.zoom,1,1,2)};
@@ -396,9 +396,25 @@ const FACADE_MAX_SRC = 3600000;
 const facadeDataUrl = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/;
 const facadePartRef = partId => doc(db, 'photos', partId);
 
-async function loadFacadePhotos() {
-  const photos = await photoDocs('facade', true);
-  return Promise.all(photos.map(async d => {
+// A lista publicada é uma referência ordenada no config/site. A galeria antiga
+// continua legível; novas fotos são preparadas em documentos individuais antes
+// de trocar a referência, sem limite artificial ou um enorme writeBatch.
+async function facadeDocs(cfg, onlyPublic=true) {
+  if(!Array.isArray(cfg?.photoIds))return photoDocs('facade',onlyPublic);
+  const photos=[];
+  // Grupos de leitura limitam a concorrência, não o número de imagens.
+  for(let i=0;i<cfg.photoIds.length;i+=16){
+    const part=await Promise.all(cfg.photoIds.slice(i,i+16).map(id=>getDoc(doc(db,'photos',id))));
+    if(part.some(p=>!p.exists()||(onlyPublic&&p.data().public!==true)||!['facade','facade-indexed'].includes(p.data().owner)))throw Error('Galeria incompleta: recarregue o site.');
+    photos.push(...part);
+  }
+  return photos;
+}
+async function loadFacadePhotos(cfg) {
+  const photos = await facadeDocs(cfg,true);
+  const result=[];
+  for(let offset=0;offset<photos.length;offset+=8){
+    const group=await Promise.all(photos.slice(offset,offset+8).map(async d => {
     const data = d.data();
     let src = data.src;
     if (Array.isArray(data.parts) && data.parts.length) {
@@ -411,7 +427,10 @@ async function loadFacadePhotos() {
     }
     if (typeof src !== 'string') throw new Error('Imagem da fachada ausente.');
     return { id: d.id, name: data.name || 'Fachada', src };
-  }));
+    }));
+    result.push(...group);
+  }
+  return result;
 }
 
 export async function saveFacades(items, cover) {
@@ -419,7 +438,7 @@ export async function saveFacades(items, cover) {
   if (auth.currentUser?.email !== ADMIN_EMAIL) {
     throw Object.assign(new Error('Sua sessão expirou. Entre novamente no ADMIN.'), { friendly: true });
   }
-  if (!Array.isArray(items) || items.length > 9 || new Set(items.map(p => p.id)).size !== items.length || (cover !== 'original' && !items.some(p => p.id === cover))) {
+  if (!Array.isArray(items) || new Set(items.map(p => p.id)).size !== items.length || (cover !== 'original' && !items.some(p => p.id === cover))) {
     throw Object.assign(new Error('Galeria inválida. Confira as fotos e a capa selecionada.'), { friendly: true });
   }
   for (const p of items) {
@@ -429,18 +448,20 @@ export async function saveFacades(items, cover) {
       throw Object.assign(new Error('Imagem inválida ou acima do limite: ' + String(p.name || 'Fachada')), { friendly: true });
     }
   }
-  const old = await photoDocs('facade', false);
-  const publish = writeBatch(db);
-  const removed = old.filter(d => !items.some(p => p.id === d.id));
+  const configRef=doc(db,'config','site');
+  const cfg=await getDoc(configRef);
+  const old=await facadeDocs(cfg.exists()?cfg.data().facades:null,false);
+  const oldById=new Map(old.map(p=>[p.id,p]));
+  const keep=new Set(items.map(p=>p.id));
+  const removed=old.filter(p=>!keep.has(p.id));
   for (let i = 0; i < items.length; i++) {
     const p = items[i];
-    const existing = old.find(d => d.id === p.id);
-    if (existing) {
-      // Os IDs são imutáveis: escolher capa ou reordenar não reenvia a foto.
-      if (existing.data().order !== i || existing.data().public !== true) publish.update(existing.ref, { order: i, public: true });
-      continue;
-    }
-    const meta = { owner: 'facade', order: i, name: String(p.name || 'Fachada').slice(0, 120), public: true, createdAt: serverTimestamp() };
+    const existing = oldById.get(p.id);
+    // IDs imutáveis: reordenar ou escolher outra capa só altera a referência.
+    if(existing&&existing.data().public===true)continue;
+    const staged=existing||await getDoc(doc(db,'photos',p.id));
+    if(staged.exists()&&staged.data().owner==='facade-indexed'&&staged.data().public===true)continue;
+    const meta = { owner: 'facade-indexed', order: i, name: String(p.name || 'Fachada').slice(0, 120), public: true, createdAt: serverTimestamp() };
     if (p.src.length > FACADE_PART_SIZE) {
       const revision = doc(collection(db, 'photos')).id;
       const parts = [];
@@ -457,13 +478,13 @@ export async function saveFacades(items, cover) {
     } else {
       meta.src = p.src;
     }
-    publish.set(doc(db, 'photos', p.id), meta);
+    await setDoc(doc(db, 'photos', p.id), meta);
   }
-  for (const d of removed) publish.delete(d.ref);
-  publish.set(doc(db, 'config', 'site'), { facades: { cover, saved: true } }, { merge: true });
-  await publish.commit();
+  // A troca da referência é atômica e não depende da soma dos tamanhos das fotos.
+  await setDoc(configRef,{facades:{cover,saved:true,photoIds:items.map(p=>p.id)}},{merge:true});
   // Limpeza só após a publicação: falha de limpeza não invalida a galeria salva.
   for (const d of removed) {
+    try{await deleteDoc(d.ref);}catch(error){console.warn('Não foi possível limpar uma foto antiga:',error);continue;}
     for (const partId of d.data().parts || []) {
       try { await deleteDoc(facadePartRef(partId)); } catch (error) { console.warn('Não foi possível limpar uma parte antiga da fachada:', error); }
     }
@@ -474,12 +495,13 @@ export async function saveFacades(items, cover) {
 
 export async function loadPublic() {
   const safe = p => p.catch(error => { console.warn('Falha ao carregar parte da vitrine:', error); return null; });
+  const configPromise=safe(getDoc(doc(db,'config','site')));
   const [listings, offers, config, materials, facades] = await Promise.all([
     safe(getDocs(collection(db, 'publicListings'))),
     safe(loadOffers(false)),
-    safe(getDoc(doc(db, 'config', 'site'))),
+    configPromise,
     safe(getDocs(collection(db, 'materials'))),
-    safe(loadFacadePhotos()),
+    configPromise.then(cfg=>cfg?safe(loadFacadePhotos(cfg.exists()?cfg.data().facades:null)):null),
   ]);
   return {
     listings: listings ? listings.docs.map(d => ({ ...d.data(), id: d.id })) : [],
