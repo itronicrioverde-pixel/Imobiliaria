@@ -270,15 +270,18 @@ export async function replacePhotos(owner, photos, isPublic) {
     for (const d of old) if (d.data().public !== !!isPublic) await updateDoc(d.ref, { public: !!isPublic });
     return;
   }
+  // Um documento antigo é reutilizado uma única vez, inclusive se as fotos forem idênticas.
+  const reused = new Set();
   for (let i = 0; i < photos.length; i++) {
-    const existing = old.find(d => d.data().src === photos[i]);
+    const existing = old.find(d => !reused.has(d.id) && d.data().src === photos[i]);
     if (existing) {
+      reused.add(existing.id);
       await updateDoc(existing.ref, { order: i, public: !!isPublic });
     } else {
       await setDoc(doc(collection(db, 'photos')), { owner, order: i, src: photos[i], public: !!isPublic, createdAt: serverTimestamp() });
     }
   }
-  for (const d of old) if (!photos.includes(d.data().src)) await deleteDoc(d.ref);
+  for (const d of old) if (!reused.has(d.id)) await deleteDoc(d.ref);
 }
 
 async function deletePhotos(owner) {

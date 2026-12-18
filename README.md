@@ -20,6 +20,11 @@ Projeto Firebase: `imobiliario-e62c6` (plano gratuito).
 - Novos cadastros manuais usam origem administrativa autenticada. Os antigos usam a origem histórica disponível; se não houver distinção no registro antigo, ele pode aparecer como recebido e pode ser tratado pela fila.
 - Testes: `npm run test:rules` e `npm run test:site` (emuladores, sem alterar a produção).
 
+## Fotos em lote
+- No cadastro manual de imóvel, na ficha, nas oportunidades e na fachada, selecione várias fotos numa única janela de arquivos ou biblioteca do celular. O limite das galerias permanece de 10 (incluindo a original da fachada).
+- Arquivos válidos são adicionados mesmo quando outros são rejeitados ou ultrapassam a capacidade. A tela informa o resultado e permite nova seleção. HEIC depende da decodificação do navegador; se não abrir, exporte como JPG ou PNG.
+- Fotos de imóveis sem publicação autorizada permanecem privadas. Materiais de empreendimentos também aceitam múltiplos arquivos em uma operação.
+
 ## Estrutura
 - `index.html` — página; `css/site.css` — visual; `img/` — imagens.
 - `js/site.js` — site e painel; `js/capa.js` — carrossel da fachada; `js/db.js` — banco e login.
