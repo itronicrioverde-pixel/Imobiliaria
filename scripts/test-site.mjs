@@ -45,7 +45,7 @@ async function newPage(viewport = { width: 1280, height: 900 }) {
     route.fulfill({ body: await readFile(new URL('node_modules/firebase/' + name, ROOT)), contentType: 'text/javascript' });
   });
   const page = await ctx.newPage();
-  page.on('pageerror', e => errors.push('Erro de script: ' + e.message));
+  page.on('pageerror', e => {console.error('Erro de script:',e);errors.push('Erro de script: ' + e.message);});
   return page;
 }
 let passo = 0;
@@ -140,6 +140,7 @@ try {
   await finRow.getByText('8.500,00',{exact:false}).waitFor();
   await admin.locator('.finance-kpi',{hasText:'A receber'}).getByText('5.500,00',{exact:false}).waitFor();
   await admin.click('#finance-refresh');
+  await admin.waitForFunction(()=>document.querySelector('#finance-refresh')?.disabled===false);
   await admin.locator('.finance-kpi',{hasText:'A receber'}).getByText('5.500,00',{exact:false}).waitFor();
   for(const width of [320,390,1280]){
     await admin.setViewportSize({width,height:844});
