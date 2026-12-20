@@ -1,0 +1,41 @@
+.marcus-dialog{width:min(680px,calc(100% - 24px));max-width:100%;border:0;padding:0;border-radius:24px;background:#fff;color:#192923;box-shadow:0 25px 75px #0005;max-height:calc(100dvh - 24px);overflow:hidden}
+.marcus-dialog::backdrop{background:#15221ccc;backdrop-filter:blur(4px)}
+.marcus-shell{display:flex;flex-direction:column;max-height:calc(100dvh - 24px);min-height:470px}
+.marcus-header{background:#1f4437;color:white;display:flex;justify-content:space-between;align-items:center;padding:16px 20px;gap:12px;flex-shrink:0}
+.marcus-brand{display:flex;align-items:center;gap:12px}
+.marcus-symbol{display:grid;place-items:center;width:45px;height:45px;border-radius:16px;background:#ffffff22;font-size:28px}
+.marcus-brand h2{font-size:21px;margin:0;letter-spacing:.025em}
+.marcus-brand p{font-size:12px;margin:3px 0 0;color:#e1eee7}
+.marcus-header .close-round{background:#ffffff20;color:white;border:1px solid #ffffff40}
+.marcus-body{min-height:0;flex:1 1 auto;overflow:auto;display:flex;flex-direction:column;padding:16px 20px;gap:10px;background:#f6f8f7}
+.marcus-conversation{display:flex;flex-direction:column;gap:12px;overflow:auto;min-height:145px;max-height:360px;scrollbar-width:thin}
+.marcus-message{max-width:90%;border-radius:16px;padding:12px 14px;font-size:15px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
+.marcus-assistant{align-self:flex-start;background:white;border:1px solid #dfe8e3;border-bottom-left-radius:4px}
+.marcus-user{align-self:flex-end;background:#dae9e0;color:#14382a;border-bottom-right-radius:4px}
+.marcus-thinking{color:#527065}
+.marcus-progress{background:white;border:1px solid #dfe8e3;border-radius:12px;padding:11px 14px;margin-top:4px}
+.marcus-progress summary{cursor:pointer;font-size:14px;font-weight:650;color:#244d3d}
+.marcus-progress summary span{float:right;color:#6a8176;font-size:12px}
+.marcus-progress dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:5px 12px;max-height:150px;overflow:auto;margin:12px 0;font-size:13px}
+.marcus-progress dt{color:#5b7066}.marcus-progress dd{margin:0;overflow-wrap:anywhere;font-weight:600}
+.marcus-bottom{padding:12px 20px 16px;border-top:1px solid #e4ebe7;background:#fff;flex-shrink:0}
+.marcus-consent{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:#4d6258;line-height:1.4;margin-bottom:9px}
+.marcus-consent input{margin-top:3px;flex-shrink:0;accent-color:#245741}
+#marcusForm{border:1px solid #ccd9d0;border-radius:17px;padding:10px;display:block}
+#marcusInput{display:block;resize:vertical;min-height:42px;max-height:130px;border:0;width:100%;padding:6px;font:inherit;font-size:15px;box-sizing:border-box}
+#marcusInput:focus{outline:2px solid #93b5a6;border-radius:7px}
+.marcus-toolbar{display:flex;align-items:center;gap:8px}
+.marcus-tool,.marcus-send{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:99px;background:#edf4ef;color:#315b46;padding:9px 11px;font-size:13px;font-weight:650;cursor:pointer}
+.marcus-tool svg,.marcus-admin-action svg,.marcus-footer-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.marcus-send{margin-left:auto;background:#24543f;color:white;padding:9px 15px}
+.marcus-files{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px}
+.marcus-chip{background:#eef4f0;border:1px solid #d9e7df;color:#2c5843;border-radius:99px;font-size:12px;padding:4px 9px;max-width:100%;overflow-wrap:anywhere}
+.marcus-status{font-size:12px;line-height:1.4;color:#4d6859;min-height:17px;margin:8px 0}
+.marcus-actions{display:flex;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap}
+.marcus-actions button{font-size:13px}
+.marcus-dialog button:disabled{opacity:.5;cursor:not-allowed}
+.marcus-dialog label:has(+input:disabled){opacity:.55;pointer-events:none}
+.marcus-admin-action,.marcus-footer-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.marcus-choice svg{width:22px;height:22px}
+.marcus-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:550px){.marcus-dialog{width:calc(100% - 16px);max-height:calc(100dvh - 16px);border-radius:20px}.marcus-shell{max-height:calc(100dvh - 16px);min-height:0}.marcus-header{padding:12px 14px}.marcus-body{padding:12px;min-height:140px}.marcus-bottom{padding:10px 12px 12px}.marcus-message{max-width:95%;font-size:14px}.marcus-conversation{max-height:30dvh;min-height:95px}.marcus-actions button{flex:1 1 auto;font-size:12px;padding:9px 10px}.marcus-progress dl{max-height:100px}}

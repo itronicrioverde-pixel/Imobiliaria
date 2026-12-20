@@ -54,6 +54,34 @@ const shot = (page, name) => page.screenshot({ path: new URL(name + '.png', OUT)
 const expectToast = async (page, text) => page.locator('#toast', { hasText: text }).waitFor({ timeout: 20000 });
 
 try {
+  // Assistente adicional: navegador público, resposta simulada da função (sem enviar dados a IA externa).
+  const ai=await newPage({width:390,height:844});
+  await ai.route('**/marcusIntake',async route=>{
+    const request=route.request();
+    if(request.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-methods':'POST,OPTIONS','access-control-allow-headers':'content-type,authorization,x-firebase-appcheck,firebase-instance-id-token'}});
+    const data=request.postDataJSON().data;
+    const result=data.action==='status'?{available:true}:{goal:'vender',fields:{type:'Apartamento',city:'Rio Verde',district:'Jardim Europa',development:'Seven Europa',value:'150000',financial:'Ágio / cessão de direitos',balance:'230000',installmentPaid:'46',installmentTotal:'180'},skipped:[],next:{key:'name',text:'Qual é o nome do proprietário?'},message:''};
+    return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({result})});
+  });
+  await ai.goto(BASE+'#inicio');
+  await ai.click('#inicio [data-flow="vender"]');
+  if(!(await ai.locator('[data-intake-method="manual"]').isVisible())||!(await ai.locator('[data-intake-method="voice"]').isVisible()))throw Error('Métodos existentes foram removidos.');
+  await ai.click('[data-intake-method="ai"]');
+  await ai.locator('#marcusStatus',{hasText:'IA disponível'}).waitFor({timeout:20000});
+  if(await ai.locator('#marcusSend').isEnabled())throw Error('Assistente aceitou dados sem autorização.');
+  await ai.check('#marcusConsent');
+  await ai.fill('#marcusInput','Apartamento Seven Europa com ágio de 150 mil.');await ai.click('#marcusSend');
+  await ai.locator('#marcusMessages',{hasText:'Qual é o nome do proprietário?'}).waitFor({timeout:20000});
+  await ai.click('#marcusReview');
+  await ai.locator('#wizardForm').waitFor();
+  if(await ai.locator('#wizardForm [name=development]').inputValue()!=='Seven Europa')throw Error('IA não transferiu empreendimento.');
+  if(await ai.locator('#wizardForm [name=financial]').inputValue()!=='Ágio / cessão de direitos')throw Error('IA não transferiu ágio.');
+  if(await ai.locator('#wizardForm [name=installmentTotal]').inputValue()!=='180')throw Error('IA não transferiu total de parcelas.');
+  if(await ai.locator('#wizardForm [name=consent]').isChecked()||await ai.locator('#wizardForm [name=publicConsent]').isChecked())throw Error('IA marcou autorização indevidamente.');
+  await ai.locator('#wizard [data-close=flow]').click();
+  await ai.close();
+  ok('assistente IA adicional com resposta simulada, transferência e revisão sem autorização implícita');
+
   // 1) Visitante cadastra imóvel para vender.
   const visitor = await newPage({ width: 390, height: 844 });
   await visitor.goto(BASE + '#inicio');
