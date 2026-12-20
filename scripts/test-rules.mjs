@@ -55,6 +55,23 @@ try {
   await check('ADMIN envia cadastro com origem manual',assertSucceeds(setDoc(doc(admin,'incomingLeads',manualId),{...valid,source:'admin-v52'})));
   await check('visitante não inicia atendimento',assertFails(updateDoc(doc(visitor,'incomingLeads',incomingId),{record:{status:'Em atendimento'}})));
 
+
+  console.log('Financeiro comercial (privado):');
+  const fin={schema:1,label:'Teste financeiro',stage:'contratada',proposalCents:50000000,closedCents:50000000,rateBp:600,fixedGrossCents:null,myBp:4000,captorBp:2500,captorName:'Captador teste',expensesCents:50000,contractDate:'2026-01-01',notes:'',payments:[{id:'p1',date:'2026-01-15',amountCents:300000}],revision:1,updatedAt:serverTimestamp()};
+  await check('visitante NÃO cria cálculo financeiro',assertFails(setDoc(doc(visitor,'commercialFinance',leadId),fin)));
+  await check('admin salva cálculo financeiro privado',assertSucceeds(setDoc(doc(admin,'commercialFinance',leadId),fin)));
+  await check('visitante NÃO lê cálculo',assertFails(getDoc(doc(visitor,'commercialFinance',leadId))));
+  await check('usuário comum NÃO lista finanças',assertFails(getDocs(collection(stranger,'commercialFinance'))));
+  await check('login falso com e-mail de admin NÃO lê finanças',assertFails(getDoc(doc(fakeAdmin,'commercialFinance',leadId))));
+  await check('admin recupera cálculo',assertSucceeds(getDoc(doc(admin,'commercialFinance',leadId))));
+  await check('taxa superior a 100% recusada',assertFails(updateDoc(doc(admin,'commercialFinance',leadId),{myBp:10001,revision:2,updatedAt:serverTimestamp()})));
+  await check('revisão antiga recusada',assertFails(updateDoc(doc(admin,'commercialFinance',leadId),{notes:'antiga',revision:1,updatedAt:serverTimestamp()})));
+  await check('admin atualiza cálculo com revisão nova',assertSucceeds(updateDoc(doc(admin,'commercialFinance',leadId),{notes:'Atualizado',revision:2,updatedAt:serverTimestamp()})));
+  await check('visitante NÃO cria taxas padrão',assertFails(setDoc(doc(visitor,'commercialFinanceSettings','default'),{rateBp:600,myBp:4000,updatedAt:serverTimestamp()})));
+  await check('admin salva taxas padrão privadas',assertSucceeds(setDoc(doc(admin,'commercialFinanceSettings','default'),{rateBp:600,myBp:4000,updatedAt:serverTimestamp()})));
+  await check('visitante NÃO lê taxas padrão',assertFails(getDoc(doc(visitor,'commercialFinanceSettings','default'))));
+  await check('admin NÃO apaga histórico financeiro',assertFails(deleteDoc(doc(admin,'commercialFinance',leadId))));
+
   console.log('Pré-captações privadas:');
   const pendingId='8dfb25e5-3fb3-49a4-8c2a-e82f07cb8c45';
   const pending={name:'Proprietário pendente',phone:'',type:'',city:'Rio Verde',district:'',development:'',nextDate:'',notes:'Buscar dados',status:'A contatar',createdAt:serverTimestamp(),updatedAt:serverTimestamp()};

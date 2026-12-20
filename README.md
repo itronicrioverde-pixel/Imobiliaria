@@ -41,3 +41,12 @@ Manual (com Node.js e Firebase CLI): `npm ci && npm run build && npm run deploy`
 - Código anterior: branch `backup-antes-do-banco-2026-12-14`.
 - Cadastros: painel > "Dados e exportação" > "Baixar backup JSON".
 - Versões publicadas: Firebase Console > Hosting > histórico de versões (dá para voltar uma versão).
+
+## Financeiro comercial privado
+- No painel: **Financeiro**. Captação informada, VGV integral conhecido, propostas reais, vendas contratadas, pré-captações indicativas, comissão possível e contratada, repasses da imobiliária e captadores, valores recebidos e a receber.
+- Taxas padrão opcionais: comissão total da imobiliária e percentual de participação de Rogério. Projeções padrão não assumem captadores ou despesas e só se aplicam a captações ativas com valor integral conhecido e sem cálculo específico ou comissão antiga. A negociação individual pode substituir o padrão.
+- Fórmula: comissão bruta = preço base × taxa (ou valor fixo); minha parte bruta = comissão bruta × participação; captador = minha parte bruta × percentual do captador; minha líquida = minha parte bruta − captador − despesas informadas. A meta mensal de R$ 20 mil usa recebimentos efetivamente lançados, por data.
+- Não some orçamentos de compradores ao estoque. Valor captado informado pode ser ágio; VGV só é apurado se a situação financeira permitir (quitado ou ágio/financiamento com saldo informado). Não se considera um cadastro "Concluído" como venda sem contrato financeiro expresso. Registre a mesma venda apenas uma vez no cadastro principal. Uma operação financeira por cadastro.
+- A comissão antiga permanece separada por não possuir regra de divisão. Histórico de recebimentos admite até 100 entradas por negócio. Cancelamento preserva o registro, e não se apaga um histórico com pagamentos. Repasses e despesas são informados pelo usuário, não cálculo tributário.
+- Firestore: `commercialFinance/{leadId}` e `commercialFinanceSettings/default` são privados e restritos ao administrador autenticado. Revisão impede sobrescrita por outro dispositivo; registros financeiros permanecem quando uma captação é removida. O painel não usa APIs pagas nem publica dados financeiros na vitrine. O uso do Firebase existente continua sujeito às suas cotas.
+- Testes de cálculo: `node --test scripts/test-finance.mjs`. Regras e navegador no CI existente. Não publicar antes de validar.

@@ -15,7 +15,7 @@ const PHOTO = new URL('img/og-capa.jpg', ROOT).pathname;
 const PHOTO2 = new URL('img/duo-hall.webp', ROOT).pathname;
 const PHOTO3 = new URL('img/duo-fitness.webp', ROOT).pathname;
 const extraPhotos=async n=>{const buffer=await readFile(new URL('img/logo-apehouse.png',ROOT));return Array.from({length:n},(_,i)=>({name:'foto-teste-'+i+'.png',mimeType:'image/png',buffer}));};
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.txt': 'text/plain' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.txt': 'text/plain' };
 
 await mkdir(OUT, { recursive: true });
 const server = createServer(async (req, res) => {
@@ -109,6 +109,46 @@ try {
   await admin.locator('#adminContent', { hasText: 'Fulano Proprietario Teste' }).waitFor({ timeout: 20000 });
   await shot(admin, '02-admin-cadastros');
   ok('admin entrou com usuário "admin" e senha e viu o cadastro do cliente');
+
+
+  // Financeiro privado: projeção padrão, cálculo do repasse, recebimento e persistência.
+  await admin.click('#adminNav [data-view="finance"]');
+  await admin.locator('.finance-hero').waitFor({timeout:20000});
+  await admin.fill('#fin-default-rate','6');
+  await admin.fill('#fin-default-my','40');
+  await admin.click('#finance-save-defaults');
+  await admin.locator('#finance-list tr',{hasText:'Fulano Proprietario Teste'}).getByText('15.600,00',{exact:false}).waitFor({timeout:20000});
+  const finRow=admin.locator('#finance-list tr',{hasText:'Fulano Proprietario Teste'});
+  await finRow.locator('[data-finance-id]').click();
+  await admin.locator('#financeEditDialog').waitFor();
+  await admin.selectOption('#fin-stage','contratada');
+  await admin.fill('#fin-proposal','500000');
+  await admin.fill('#fin-closed','500000');
+  await admin.fill('#fin-contract','2026-01-01');
+  await admin.fill('#fin-rate','6');
+  await admin.fill('#fin-my','40');
+  await admin.fill('#fin-captor','25');
+  await admin.fill('#fin-captor-name','Captador Teste');
+  await admin.fill('#fin-expenses','500');
+  await admin.locator('#fin-breakdown .finance-net',{hasText:'8.500,00'}).waitFor();
+  await admin.fill('#fin-payment-date','2026-01-15');
+  await admin.fill('#fin-payment-amount','3000');
+  await admin.click('#fin-add-payment');
+  await admin.locator('#fin-payments',{hasText:'3.000,00'}).waitFor();
+  await admin.click('#fin-save');
+  await admin.locator('#financeEditDialog').waitFor({state:'hidden',timeout:20000});
+  await finRow.getByText('8.500,00',{exact:false}).waitFor();
+  await admin.locator('.finance-kpi',{hasText:'A receber'}).getByText('5.500,00',{exact:false}).waitFor();
+  await admin.click('#finance-refresh');
+  await admin.locator('.finance-kpi',{hasText:'A receber'}).getByText('5.500,00',{exact:false}).waitFor();
+  for(const width of [320,390,1280]){
+    await admin.setViewportSize({width,height:844});
+    const bounds=await admin.locator('.finance-grid').first().evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,width:innerWidth}));
+    if(bounds.left< -1||bounds.right>width+1)throw Error('Painel financeiro excede viewport: '+JSON.stringify(bounds));
+  }
+  await admin.setViewportSize({width:1280,height:900});
+  await shot(admin,'02-financeiro-comissoes');
+  ok('financeiro: taxas, comissão líquida, captador, recebimento e consulta persistida');
 
   // Caixa de entrada: novos cadastros públicos são alertas persistentes até o atendimento.
   await admin.click('[data-view="dashboard"]');
