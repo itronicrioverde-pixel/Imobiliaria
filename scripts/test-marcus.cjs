@@ -38,3 +38,9 @@ assert.equal(d({text:'Apartamento com 2 quartos'}).next.key,'goal');
 assert.equal(n('2.500,90'),'2500.9');assert.equal(n('1,5 milhão'),'1500000');
 assert.equal(n('46/180'),'');assert.equal(n('não sei'),'');
 });
+
+test('pontuação de frase não trunca valores monetários',async()=>{
+const {deterministicExtract:d}=await load();
+const r=d({goal:'vender',text:'Ágio de 150 mil, saldo devedor 350.000. Valor de cada parcela R$ 2.550,30.'});
+assert.equal(r.fields.value,'150000');assert.equal(r.fields.balance,'350000');assert.equal(r.fields.installment,'2550.3');
+});

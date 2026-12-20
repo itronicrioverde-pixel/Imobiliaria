@@ -86,7 +86,7 @@ export function numberBR(raw){
 }
 const AMOUNT='(?:r\\$\\s*)?(\\d+(?:[.,]\\d+)*(?:\\s*(?:milhoes|milhao|mil))?)';
 function labeledAmount(t,regex){
- const m=t.match(new RegExp('(?:^|[^a-z0-9])(?:'+regex+')\\s*(?::|=|-|de|e de|no valor de)?\\s*'+AMOUNT+'(?![a-z0-9.,]|\\s*/)', 'i'));
+ const m=t.match(new RegExp('(?:^|[^a-z0-9])(?:'+regex+')\\s*(?::|=|-|de|e de|no valor de)?\\s*'+AMOUNT+'(?![a-z0-9]|[.,]\\d|\\s*/|\\s*(?:milhoes|milhao|mil)\\b)', 'i'));
  return m?numberBR(m[1]):'';
 }
 const fieldsByQuestion={
