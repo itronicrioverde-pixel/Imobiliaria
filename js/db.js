@@ -60,22 +60,16 @@ export async function login(user, password) {
 
 export const logout = () => signOut(auth);
 
-// MARCUS: integração isolada. A função usa credenciais de servidor, nunca uma chave de IA no navegador.
-let marcusCallablePromise;
-async function getMarcusCallable(){
-  if(!marcusCallablePromise)marcusCallablePromise=(async()=>{
-    const config=await getDoc(doc(db,'config','marcus'));
-    const key=config.exists()&&config.data().publicAppCheckSiteKey;
-    if(!EMULATOR&&typeof key==='string'&&key.trim()){
-      const {initializeAppCheck,ReCaptchaEnterpriseProvider}=await import('https://www.gstatic.com/firebasejs/13.5.0/firebase-app-check.js');
-      initializeAppCheck(app,{provider:new ReCaptchaEnterpriseProvider(key),isTokenAutoRefreshEnabled:true});
-    }
-    const {getFunctions,httpsCallable,connectFunctionsEmulator}=await import('https://www.gstatic.com/firebasejs/13.5.0/firebase-functions.js');
-    const functions=getFunctions(app,'us-central1');
-    if(EMULATOR)connectFunctionsEmulator(functions,'127.0.0.1',5001);
-    return httpsCallable(functions,'marcusIntake',{timeout:90000});
-  })().catch(e=>{marcusCallablePromise=null;throw e;});
-  return marcusCallablePromise;
+// MARCUS local: só configurações e campos de rascunho usam o Firestore; não há API de IA.
+export async function loadMarcusPreferences(){
+  const snapshot=await getDoc(doc(db,'config','marcusLocal'));
+  const p=snapshot.exists()?snapshot.data():{};
+  return {enabled:p.enabled!==false,publicEnabled:p.publicEnabled===true};
+}
+export async function saveMarcusPreferences(p){
+  await auth.authStateReady();
+  if(auth.currentUser?.email!==ADMIN_EMAIL)throw Error('Acesso restrito.');
+  await setDoc(doc(db,'config','marcusLocal'),{enabled:p.enabled===true,publicEnabled:p.enabled===true&&p.publicEnabled===true});
 }
 export async function loadMarcusDraft(){
   await auth.authStateReady();const user=auth.currentUser;
@@ -96,13 +90,6 @@ export async function deleteMarcusDraft(){
   if(user?.email!==ADMIN_EMAIL)throw Error('Acesso restrito.');
   await deleteDoc(doc(db,'marcusDrafts',user.uid));
 }
-export async function callMarcus(payload){
-  await auth.authStateReady();
-  const callable=await getMarcusCallable();
-  return (await callable(payload)).data;
-}
-
-
 export function watchAdmin(callback) {
   return onAuthStateChanged(auth, user => callback(!!user && user.email === ADMIN_EMAIL));
 }

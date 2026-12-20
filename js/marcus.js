@@ -5,11 +5,26 @@ const MARCUS_LABELS={
  financial:'Situação financeira',value:'Valor informado (R$)',balance:'Saldo devedor (R$)',installment:'Parcela (R$)',installmentPaid:'Parcelas pagas',installmentTotal:'Parcelas contratadas',remaining:'Parcelas restantes',balloonAmount:'Balão (R$)',balloonPaid:'Balões pagos',balloonTotal:'Balões contratados',creditor:'Credor',arrears:'Atrasos (R$)',balanceDate:'Data do saldo',correction:'Índice de correção',transfer:'Cessão',condoFee:'Condomínio (R$)',iptu:'IPTU (R$)',docs:'Documentação',permuta:'Permuta',entry:'Entrada (R$)',payment:'Pagamento',objective:'Objetivo',relationship:'Vínculo',notes:'Observações'
 };
 const MARCUS_GOALS=['vender','comprar','investir'];
-const MARCUS_MIMES=new Set(['image/jpeg','image/png','image/webp','application/pdf','audio/mpeg','audio/mp4','audio/aac','audio/wav','audio/x-wav','audio/ogg','audio/webm','audio/flac','audio/3gpp']);
+const MARCUS_MIMES=new Set(['image/jpeg','image/png','image/webp','application/pdf','audio/mpeg','audio/mp3','audio/x-m4a','audio/mp4','audio/aac','audio/wav','audio/x-wav','audio/ogg','audio/webm','audio/flac','audio/3gpp']);
 const MARCUS_LIMIT=6*1024*1024;
 let marcusSession=null,marcusSequence=0,marcusReviewPending=false;
+let marcusPreferences={enabled:true,publicEnabled:false},marcusPreferencesLoaded=false;
+let marcusCore,marcusMedia;
+const loadMarcusCore=()=>marcusCore||(marcusCore=import('./marcus-local-core.mjs').catch(e=>{marcusCore=null;throw e;}));
+const loadMarcusMedia=()=>marcusMedia||(marcusMedia=import('./marcus-local-media.mjs').catch(e=>{marcusMedia=null;throw e;}));
+function marcusPublicEnabled(){return marcusPreferencesLoaded&&marcusPreferences.enabled&&marcusPreferences.publicEnabled;}
+function marcusUpdatePublicButtons(){
+ const visible=marcusPublicEnabled();
+ document.querySelectorAll('#publicMarcus,[data-intake-method="ai"]').forEach(el=>{el.hidden=!visible;});
+}
+async function refreshMarcusPreferences(){
+ try{const db=await backend();marcusPreferences=await db.loadMarcusPreferences();marcusPreferencesLoaded=true;}
+ catch{marcusPreferencesLoaded=false;}
+ marcusUpdatePublicButtons();return marcusPreferencesLoaded;
+}
+
 function marcusClearPrivate(){
- if(marcusSession?.admin){marcusStopRecording(marcusSession,true);marcusSession=null;marcusSequence++;const d=document.getElementById('marcusDialog');if(d?.open)d.close();}
+ if(marcusSession?.admin){marcusMedia?.then(m=>m.releaseLocalMedia()).catch(()=>{});marcusStopRecording(marcusSession,true);marcusSession=null;marcusSequence++;const d=document.getElementById('marcusDialog');if(d?.open)d.close();}
  marcusReviewPending=false;
 }
 function marcusClearSavedDraft(){marcusSession=null;backend().then(db=>db.deleteMarcusDraft()).catch(()=>toast('Cadastro salvo. Não foi possível limpar o rascunho do assistente.'));}
@@ -43,11 +58,12 @@ function marcusStopRecording(s,discard=false){
 function openMarcus(goal=''){
  const dialog=document.getElementById('marcusDialog');if(!dialog||dialog.open)return;
  const admin=isAdmin===true;
+ if(!admin&&!marcusPublicEnabled())return;
  const restoreDraft=admin&&!marcusSession;
  if(!marcusSession||marcusSession.admin!==admin||goal&&marcusSession.goal!==goal)marcusSession=marcusNewSession(goal,admin);
  const s=marcusSession;const token=++marcusSequence;
- s.available=false;s.status='Verificando disponibilidade da IA…';
- dialog.innerHTML=`<div class="marcus-shell"><header class="marcus-header"><div class="marcus-brand"><span class="marcus-symbol" aria-hidden="true">✦</span><div><h2 id="marcusTitle">MARCUS</h2><p>Assistente de captação</p></div></div><button type="button" class="close-round" id="marcusClose" aria-label="Fechar assistente">×</button></header><div class="marcus-body"><div class="marcus-conversation" role="log" aria-live="polite" id="marcusMessages"></div><details class="marcus-progress"><summary>Ficha em preenchimento <span id="marcusCount"></span></summary><dl id="marcusFields"></dl><p class="check-note">Sugestões para conferir. Nenhum dado foi publicado.</p></details></div><div class="marcus-bottom"><label class="marcus-consent"><input type="checkbox" id="marcusConsent"> Autorizo o processamento das informações e anexos pelo serviço de IA do Google para preencher esta ficha. Não envie CPF, RG, dados bancários, senhas ou dados de terceiros sem autorização.</label><div id="marcusFiles" class="marcus-files"></div><form id="marcusForm"><label class="marcus-sr" for="marcusInput">O que deseja cadastrar?</label><textarea id="marcusInput" rows="2" maxlength="3500" placeholder="Escreva ou envie um material…"></textarea><div class="marcus-toolbar"><label class="marcus-tool" for="marcusFileInput" title="Anexar foto, PDF ou áudio" aria-label="Anexar foto, PDF ou áudio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg><span>Anexar</span></label><input id="marcusFileInput" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,audio/*" multiple hidden><button type="button" id="marcusRecord" class="marcus-tool" aria-label="Gravar áudio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg><span>Áudio</span></button><button type="submit" id="marcusSend" class="marcus-send">Enviar <span aria-hidden="true">↑</span></button></div></form><p id="marcusStatus" class="marcus-status" role="status"></p><div class="marcus-actions"><button type="button" class="subtle-btn" id="marcusReset">Nova conversa</button><button type="button" class="subtle-btn" id="marcusManual">Formulário manual</button><button type="button" class="dark-action" id="marcusReview">Revisar ficha</button></div></div></div>`;
+ s.available=false;s.status='Verificando configuração do assistente…';
+ dialog.innerHTML=`<div class="marcus-shell"><header class="marcus-header"><div class="marcus-brand"><span class="marcus-symbol" aria-hidden="true">✦</span><div><h2 id="marcusTitle">MARCUS</h2><p>Assistente de captação</p></div></div><button type="button" class="close-round" id="marcusClose" aria-label="Fechar assistente">×</button></header><div class="marcus-body"><div class="marcus-conversation" role="log" aria-live="polite" id="marcusMessages"></div><details class="marcus-progress"><summary>Ficha em preenchimento <span id="marcusCount"></span></summary><dl id="marcusFields"></dl><p class="check-note">Sugestões para conferir. Nenhum dado foi publicado.</p></details></div><div class="marcus-bottom"><label class="marcus-consent"><input type="checkbox" id="marcusConsent"> Autorizo a leitura local de informações e anexos para preencher esta ficha. Os campos identificados podem ser salvos no rascunho privado do administrador. Não envie documentos pessoais, senhas ou dados sem autorização.</label>${admin?'<div class="marcus-settings"><label><input type="checkbox" id="marcusEnabled"> Ativar assistente</label><label><input type="checkbox" id="marcusPublicEnabled"> Liberar para clientes</label></div>':''}<div class="marcus-local-mode"><span id="marcusMode">Modo guiado local (sem API paga)</span><button type="button" class="subtle-btn" id="marcusLoadModel" title="Modelo de linguagem de código aberto; download inicial de aproximadamente 500–800 MB">Ativar IA local</button></div><div id="marcusFiles" class="marcus-files"></div><form id="marcusForm"><label class="marcus-sr" for="marcusInput">O que deseja cadastrar?</label><textarea id="marcusInput" rows="2" maxlength="3500" placeholder="Escreva ou envie um material…"></textarea><div class="marcus-toolbar"><label class="marcus-tool" for="marcusFileInput" title="Anexar foto, PDF ou áudio" aria-label="Anexar foto, PDF ou áudio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg><span>Anexar</span></label><input id="marcusFileInput" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,audio/*" multiple hidden><button type="button" id="marcusRecord" class="marcus-tool" aria-label="Gravar áudio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg><span>Áudio</span></button><button type="submit" id="marcusSend" class="marcus-send">Enviar <span aria-hidden="true">↑</span></button></div></form><p id="marcusStatus" class="marcus-status" role="status"></p><div class="marcus-actions"><button type="button" class="subtle-btn" id="marcusReset">Nova conversa</button><button type="button" class="subtle-btn" id="marcusManual">Formulário manual</button><button type="button" class="dark-action" id="marcusReview">Revisar ficha</button></div></div></div>`;
  const get=k=>dialog.querySelector('#'+k),messages=get('marcusMessages'),inp=get('marcusInput'),files=get('marcusFiles'),consent=get('marcusConsent'),status=get('marcusStatus'),send=get('marcusSend'),record=get('marcusRecord'),fileInput=get('marcusFileInput');
  const active=()=>dialog.open&&marcusSession===s&&marcusSequence===token&&s.admin===(isAdmin===true);
  function draw(){
@@ -62,6 +78,10 @@ function openMarcus(goal=''){
   files.replaceChildren();s.files.forEach((f,i)=>{const chip=document.createElement('button');chip.type='button';chip.className='marcus-chip';chip.textContent=f.name+' ×';chip.setAttribute('aria-label','Remover '+f.name);chip.disabled=s.busy;chip.onclick=()=>{s.files.splice(i,1);draw();};files.append(chip);});
   consent.checked=s.consent;status.textContent=s.status||'';
   const disabled=s.busy||!s.available||!s.consent;
+  if(admin){get('marcusEnabled').checked=marcusPreferences.enabled;get('marcusEnabled').disabled=s.busy||!marcusPreferencesLoaded;get('marcusPublicEnabled').checked=marcusPreferences.publicEnabled&&marcusPreferences.enabled;get('marcusPublicEnabled').disabled=s.busy||!marcusPreferencesLoaded||!marcusPreferences.enabled;}
+  get('marcusLoadModel').disabled=disabled||s.modelReady===true;
+  get('marcusMode').textContent=s.modelReady?'IA de código aberto ativa (local)':'Modo guiado local (sem API paga)';
+  get('marcusLoadModel').textContent=s.modelReady?'IA local ativa':'Ativar IA local';
   send.disabled=disabled;inp.disabled=disabled;fileInput.disabled=disabled;record.disabled=disabled||(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)&&!s.recorder;consent.disabled=s.busy;
   get('marcusReset').disabled=s.busy;
   get('marcusReview').disabled=s.busy||!MARCUS_GOALS.includes(s.goal)||!Object.keys(s.fields).length;
@@ -88,16 +108,55 @@ function openMarcus(goal=''){
    recorder.start();s.recordTimer=setTimeout(()=>marcusStopRecording(s),120000);s.status='Gravando áudio. Toque em Parar para concluir.';draw();
   }catch(e){marcusStopRecording(s,true);s.status='Microfone indisponível. Você pode anexar um áudio ou digitar.';draw();}
  };
+ async function savePreference(next){
+  if(!admin||!active()||s.busy)return;
+  const prior={...marcusPreferences};s.busy=true;draw();
+  try{
+   const db=await backend();await db.saveMarcusPreferences(next);
+   marcusPreferences=next;marcusPreferencesLoaded=true;marcusUpdatePublicButtons();
+   s.available=next.enabled;
+   if(!next.enabled){s.modelReady=false;const media=marcusMedia?await marcusMedia:null;await media?.releaseLocalMedia();s.status='Assistente desativado. Formulário e voz continuam disponíveis.';}
+   else s.status='Assistente disponível no modo local. Comece com um exemplo sem dados sensíveis.';
+  }catch{marcusPreferences=prior;s.status='Não foi possível salvar a configuração. Tente novamente.';}
+  finally{s.busy=false;if(active())draw();}
+ }
+ if(admin){
+  get('marcusEnabled').onchange=()=>{const enabled=get('marcusEnabled').checked;savePreference({enabled,publicEnabled:enabled&&marcusPreferences.publicEnabled});};
+  get('marcusPublicEnabled').onchange=()=>{const enabled=get('marcusPublicEnabled').checked;if(enabled&&!confirm('Liberar a versão experimental aos clientes? Eles poderão precisar baixar modelos grandes e usar dispositivos compatíveis.')){draw();return;}savePreference({enabled:true,publicEnabled:enabled});};
+ }
+ const progress=message=>{if(active()){s.status=message;status.textContent=message;}};
+ get('marcusLoadModel').onclick=async()=>{
+  if(!active()||s.busy||!s.available||!s.consent)return;
+  if(!confirm('O modelo de linguagem será baixado para este dispositivo (aproximadamente 500–800 MB). Use Wi-Fi. Não há cobrança por uso de API; pode demorar ou não funcionar em alguns celulares. Continuar?'))return;
+  s.busy=true;s.status='Carregando o modelo de código aberto…';draw();
+  try{const media=await loadMarcusMedia();s.modelReady=await media.initTextModel(progress);if(active())s.status=s.modelReady?'IA local pronta para sugestões adicionais.':'Modelo indisponível; modo guiado mantido.';}
+  catch{if(active()){s.modelReady=false;s.status='O modelo não funcionou neste dispositivo. O modo guiado permanece disponível.';}}
+  finally{s.busy=false;if(active())draw();}
+ };
  get('marcusForm').onsubmit=async e=>{
   e.preventDefault();if(!active()||s.busy||!s.available||!s.consent)return;
   if(s.recorder?.state==='recording'){s.status='Pare a gravação antes de enviar.';draw();return;}
   const text=inp.value.trim(),selected=[...s.files];if(!text&&!selected.length){s.status='Digite uma mensagem ou anexe um material.';draw();return;}
   s.busy=true;s.status='';draw();
   try{
-   const parts=await Promise.all(selected.map(async f=>({mime:f.type.split(';')[0],data:await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(f);})})));
+   const core=await loadMarcusCore();
+   let raw=text,warnings=[],failed=[];
+   if(selected.length){
+    const media=await loadMarcusMedia();
+    const r=await media.readMaterials(selected,progress);
+    raw=[text,r.text].filter(Boolean).join('\n\n');warnings=r.warnings||[];failed=r.failed||[];
+   }
    if(!active())return;
-   const db=await backend();const result=await db.callMarcus({action:'extract',goal:s.goal,fields:s.fields,question:s.question,skipped:s.skipped,text,files:parts,consent:true});
+   if(!raw.trim()){s.status='Não encontrei conteúdo legível. '+failed.map(f=>f.name+': '+f.error).join(' | ');return;}
+   const g=s.goal||core.inferGoal(raw,''),mode=g==='comprar'||g==='investir'?'buyer':'seller';
+   let hints={};try{hints=extractVoiceFields(raw,mode,s.fields.city||'Rio Verde');}catch{}
+   let result=core.deterministicExtract({goal:s.goal,fields:s.fields,question:s.question,skipped:s.skipped,text:raw,hints});
+   if(s.modelReady){
+    try{const media=await loadMarcusMedia();if(media.textModelReady()){progress('IA local analisando o texto…');const extra=await media.runTextModel(core.localModelPrompt(result.goal,result.fields,s.question,raw),progress);if(extra)result=core.combineLocalModel(result,raw,extra);else warnings.push('A IA não retornou sugestões adicionais; mantive os dados seguros do modo guiado.');}}
+    catch{warnings.push('O modelo local não respondeu; mantive o modo guiado.');s.modelReady=false;}
+   }
    if(!active())return;
+   const db=await backend();
    if(!result||typeof result.fields!=='object')throw Error('Resposta incompleta.');
    if(MARCUS_GOALS.includes(result.goal))s.goal=result.goal;
    s.fields=marcusCleanFields(result.fields,s.goal);s.skipped=Array.isArray(result.skipped)?result.skipped.filter(k=>Object.hasOwn(MARCUS_LABELS,k)):[];
@@ -106,12 +165,12 @@ function openMarcus(goal=''){
    s.messages.push({role:'user',text:[text,...selected.map(f=>'Anexo: '+f.name)].filter(Boolean).join('\n')});
    const msg=typeof result.message==='string'?result.message.trim().slice(0,400):'';
    s.messages.push({role:'assistant',text:[msg,next?.text||'Já posso preparar a ficha para revisão. Se quiser, envie mais informações.'].filter(Boolean).join('\n\n')});
-   s.status='';s.files=[];s.input='';inp.value='';
+   s.status=[...warnings,...failed.map(f=>f.name+': '+f.error)].join(' | ');s.files=failed.map(f=>f.file);s.input='';inp.value='';
    if(s.admin){
-    try{await db.saveMarcusDraft({goal:s.goal,fields:s.fields,skipped:s.skipped,question:s.question,next:next?.text||''});if(active())s.status='Rascunho privado salvo. Revise a ficha para concluir o cadastro.';}
+    try{await db.saveMarcusDraft({goal:s.goal,fields:s.fields,skipped:s.skipped,question:s.question,next:next?.text||''});if(active())s.status=[s.status,'Rascunho privado salvo. Revise a ficha para concluir.'].filter(Boolean).join(' | ');}
     catch{if(active())s.status='Campos identificados, mas o rascunho não foi salvo. Você ainda pode revisar a ficha.';}
    }
-  }catch(e){if(active())s.status=e?.code==='functions/resource-exhausted'?'Limite de uso atingido. Abra a ficha manual.':'Não foi possível analisar. Seu texto e anexos continuam aqui: tente novamente ou use o formulário manual.';}
+  }catch(e){if(active())s.status='Não foi possível analisar. Seu texto e anexos continuam aqui: tente novamente ou use o formulário manual.';}
   finally{s.busy=false;if(active())draw();}
  };
  get('marcusReset').onclick=async()=>{if(s.busy)return;if((s.messages.length>1||Object.keys(s.fields).length||s.input||s.files.length)&&!confirm('Iniciar nova conversa e descartar o rascunho atual?'))return;marcusStopRecording(s,true);if(admin){s.busy=true;draw();try{const db=await backend();await db.deleteMarcusDraft();}catch{if(active()){s.busy=false;s.status='Não foi possível limpar o rascunho. Tente novamente.';draw();}return;}s.busy=false;if(!active())return;}marcusSession=marcusNewSession(goal,admin);dialog.close();openMarcus(goal);};
@@ -121,7 +180,7 @@ function openMarcus(goal=''){
   marcusStopRecording(s,true);marcusSession=null;dialog.close();if(g==='atendimento')start(g);else start(g,null,admin&&g==='comprar','ai',seed);
  }
  get('marcusManual').onclick=()=>review(true);get('marcusReview').onclick=()=>review();
- get('marcusClose').onclick=()=>dialog.close();
+ get('marcusClose').onclick=()=>{if(s.busy){if(!confirm('Interromper a análise? O rascunho salvo será preservado.'))return;marcusMedia?.then(m=>m.releaseLocalMedia()).catch(()=>{});s.modelReady=false;}dialog.close();};
  dialog.oncancel=e=>{if(s.busy){e.preventDefault();s.status='Aguarde a análise em andamento.';draw();}};
  dialog.onclose=()=>{marcusStopRecording(s,true);if(marcusSession===s&&s.busy){marcusSequence++;s.busy=false;}};
  dialog.showModal();draw();
@@ -129,5 +188,5 @@ function openMarcus(goal=''){
   if(restoreDraft){
    try{const saved=await db.loadMarcusDraft();if(active()&&saved&&(!goal||saved.goal===goal)&&saved.fields){if(MARCUS_GOALS.includes(saved.goal))s.goal=saved.goal;s.fields=marcusCleanFields(saved.fields,s.goal);s.skipped=Array.isArray(saved.skipped)?saved.skipped.filter(k=>Object.hasOwn(MARCUS_LABELS,k)):[];s.question=typeof saved.question==='string'?saved.question:'';s.messages.push({role:'assistant',text:'Retomei seu rascunho privado. '+(typeof saved.next==='string'?saved.next:'')});draw();}}catch{/* formulário manual permanece acessível */}
   }
-  const result=await db.callMarcus({action:'status'});if(!active())return;s.available=result?.available===true;s.status=s.available?'IA disponível. Autorize o processamento para começar.':'Assistente aguardando ativação do serviço de IA. Os cadastros manuais e por voz continuam disponíveis.';}catch{if(active())s.status='IA indisponível no momento. O formulário manual continua funcionando.';}finally{if(active())draw();}})();
+  await refreshMarcusPreferences();if(!active())return;s.available=marcusPreferencesLoaded&&marcusPreferences.enabled&&(admin||marcusPreferences.publicEnabled);if(marcusMedia){const media=await marcusMedia;s.modelReady=media.textModelReady();}s.status=s.available?'Assistente local disponível. Autorize a leitura para começar.':'Assistente desativado ou indisponível. O cadastro manual continua funcionando.';}catch{if(active())s.status='Assistente indisponível. O formulário manual continua funcionando.';}finally{if(active())draw();}})();
 }

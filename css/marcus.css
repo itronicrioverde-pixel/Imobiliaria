@@ -39,3 +39,9 @@
 .marcus-choice svg{width:22px;height:22px}
 .marcus-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(max-width:550px){.marcus-dialog{width:calc(100% - 16px);max-height:calc(100dvh - 16px);border-radius:20px}.marcus-shell{max-height:calc(100dvh - 16px);min-height:0}.marcus-header{padding:12px 14px}.marcus-body{padding:12px;min-height:140px}.marcus-bottom{padding:10px 12px 12px}.marcus-message{max-width:95%;font-size:14px}.marcus-conversation{max-height:30dvh;min-height:95px}.marcus-actions button{flex:1 1 auto;font-size:12px;padding:9px 10px}.marcus-progress dl{max-height:100px}}
+.marcus-settings,.marcus-local-mode{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:8px 0;font-size:12px;color:#365b49}
+.marcus-settings label{display:inline-flex;align-items:center;gap:5px}
+.marcus-settings input{accent-color:#245741}
+.marcus-local-mode{padding:6px 8px;border-radius:10px;background:#f1f6f3}
+.marcus-local-mode .subtle-btn{font-size:12px;padding:6px 9px}
+@media(max-width:500px){.marcus-settings,.marcus-local-mode{font-size:11px;gap:4px;margin:5px 0}.marcus-bottom{max-height:60dvh;overflow-y:auto;}}

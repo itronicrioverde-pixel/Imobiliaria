@@ -15,7 +15,7 @@ const PHOTO = new URL('img/og-capa.jpg', ROOT).pathname;
 const PHOTO2 = new URL('img/duo-hall.webp', ROOT).pathname;
 const PHOTO3 = new URL('img/duo-fitness.webp', ROOT).pathname;
 const extraPhotos=async n=>{const buffer=await readFile(new URL('img/logo-apehouse.png',ROOT));return Array.from({length:n},(_,i)=>({name:'foto-teste-'+i+'.png',mimeType:'image/png',buffer}));};
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.txt': 'text/plain' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.txt': 'text/plain' };
 
 await mkdir(OUT, { recursive: true });
 const server = createServer(async (req, res) => {
@@ -54,38 +54,12 @@ const shot = (page, name) => page.screenshot({ path: new URL(name + '.png', OUT)
 const expectToast = async (page, text) => page.locator('#toast', { hasText: text }).waitFor({ timeout: 20000 });
 
 try {
-  // Assistente adicional: navegador público, resposta simulada da função (sem enviar dados a IA externa).
-  const ai=await newPage({width:390,height:844});
-  await ai.route('**/marcusIntake',async route=>{
-    const request=route.request();
-    if(request.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-methods':'POST,OPTIONS','access-control-allow-headers':'content-type,authorization,x-firebase-appcheck,firebase-instance-id-token'}});
-    const data=request.postDataJSON().data;
-    const result=data.action==='status'?{available:true}:{goal:'vender',fields:{type:'Apartamento',city:'Rio Verde',district:'Jardim Europa',development:'Seven Europa',value:'150000',financial:'Ágio / cessão de direitos',balance:'230000',installmentPaid:'46',installmentTotal:'180'},skipped:[],next:{key:'name',text:'Qual é o nome do proprietário?'},message:''};
-    return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({result})});
-  });
-  await ai.goto(BASE+'#inicio');
-  await ai.click('#inicio [data-flow="vender"]');
-  if(!(await ai.locator('[data-intake-method="manual"]').isVisible())||!(await ai.locator('[data-intake-method="voice"]').isVisible()))throw Error('Métodos existentes foram removidos.');
-  await ai.click('[data-intake-method="ai"]');
-  await ai.locator('#marcusStatus',{hasText:'IA disponível'}).waitFor({timeout:20000});
-  if(await ai.locator('#marcusSend').isEnabled())throw Error('Assistente aceitou dados sem autorização.');
-  await ai.check('#marcusConsent');
-  await ai.fill('#marcusInput','Apartamento Seven Europa com ágio de 150 mil.');await ai.click('#marcusSend');
-  await ai.locator('#marcusMessages',{hasText:'Qual é o nome do proprietário?'}).waitFor({timeout:20000});
-  await ai.click('#marcusReview');
-  await ai.locator('#wizardForm').waitFor();
-  if(await ai.locator('#wizardForm [name=development]').inputValue()!=='Seven Europa')throw Error('IA não transferiu empreendimento.');
-  if(await ai.locator('#wizardForm [name=financial]').inputValue()!=='Ágio / cessão de direitos')throw Error('IA não transferiu ágio.');
-  if(await ai.locator('#wizardForm [name=installmentTotal]').inputValue()!=='180')throw Error('IA não transferiu total de parcelas.');
-  if(await ai.locator('#wizardForm [name=consent]').isChecked()||await ai.locator('#wizardForm [name=publicConsent]').isChecked())throw Error('IA marcou autorização indevidamente.');
-  await ai.locator('#wizard [data-close=flow]').click();
-  await ai.close();
-  ok('assistente IA adicional com resposta simulada, transferência e revisão sem autorização implícita');
-
   // 1) Visitante cadastra imóvel para vender.
   const visitor = await newPage({ width: 390, height: 844 });
   await visitor.goto(BASE + '#inicio');
   await visitor.click('#inicio [data-flow="vender"]');
+  if(await visitor.locator('[data-intake-method="ai"]').isVisible())throw Error('Assistente experimental liberado ao público por padrão.');
+  if(!(await visitor.locator('[data-intake-method="voice"]').isVisible()))throw Error('Método de voz removido.');
   await visitor.click('[data-intake-method="manual"]');
   const f = '#wizardForm ';
   await visitor.selectOption(f + '[name=type]', 'Casa');
@@ -137,6 +111,34 @@ try {
   await admin.locator('#adminContent', { hasText: 'Fulano Proprietario Teste' }).waitFor({ timeout: 20000 });
   await shot(admin, '02-admin-cadastros');
   ok('admin entrou com usuário "admin" e senha e viu o cadastro do cliente');
+
+  // MARCUS local: extração real sem modelo remoto, rascunho, revisão e desativação.
+  await admin.click('#adminMarcus');
+  await admin.locator('#marcusStatus',{hasText:'Assistente local disponível'}).waitFor({timeout:20000});
+  if(await admin.locator('#marcusSend').isEnabled())throw Error('Assistente aceitou dados sem autorização.');
+  if(await admin.locator('#marcusPublicEnabled').isChecked())throw Error('Assistente liberado ao público por padrão.');
+  await admin.check('#marcusConsent');
+  await admin.fill('#marcusInput','Quero vender apartamento; Empreendimento: Seven Europa; Bairro: Jardim Europa; Cidade: Rio Verde; ágio de 150 mil; saldo devedor: 230 mil; parcelas 46/180');
+  await admin.click('#marcusSend');
+  await admin.locator('#marcusStatus',{hasText:'Rascunho privado salvo'}).waitFor({timeout:20000});
+  if(!(await admin.locator('#marcusFields').textContent()).includes('Seven Europa'))throw Error('Assistente não identificou empreendimento.');
+  await admin.click('#marcusReview');
+  await admin.locator('#wizardForm').waitFor();
+  if(await admin.locator(f+'[name=development]').inputValue()!=='Seven Europa')throw Error('Assistente não transferiu empreendimento.');
+  if(await admin.locator(f+'[name=financial]').inputValue()!=='Ágio / cessão de direitos')throw Error('Assistente não transferiu ágio.');
+  if(await admin.locator(f+'[name=installmentTotal]').inputValue()!=='180')throw Error('Assistente não transferiu total de parcelas.');
+  if(await admin.locator(f+'[name=consent]').isChecked()||await admin.locator(f+'[name=publicConsent]').isChecked())throw Error('Assistente marcou autorização indevidamente.');
+  await admin.locator('#wizard [data-close=flow]').click();
+  await admin.click('#adminMarcus');
+  await admin.locator('#marcusStatus',{hasText:'Assistente local disponível'}).waitFor({timeout:20000});
+  await admin.locator('#marcusMessages',{hasText:'Retomei seu rascunho privado'}).waitFor();
+  await admin.uncheck('#marcusEnabled');
+  await admin.locator('#marcusStatus',{hasText:'Assistente desativado'}).waitFor();
+  if(await admin.locator('#marcusSend').isEnabled())throw Error('Assistente ativo após desligar.');
+  await admin.check('#marcusEnabled');
+  await admin.locator('#marcusStatus',{hasText:'Assistente disponível no modo local'}).waitFor();
+  await admin.click('#marcusClose');
+  ok('assistente local: extração, rascunho privado, revisão manual e controle de desativação');
 
   // Caixa de entrada: novos cadastros públicos são alertas persistentes até o atendimento.
   await admin.click('[data-view="dashboard"]');
