@@ -45,7 +45,7 @@ async function newPage(viewport = { width: 1280, height: 900 }) {
     route.fulfill({ body: await readFile(new URL('node_modules/firebase/' + name, ROOT)), contentType: 'text/javascript' });
   });
   const page = await ctx.newPage();
-  page.on('pageerror', e => errors.push('Erro de script: ' + e.message));
+  page.on('pageerror', e => {console.error('Erro de script:',e);errors.push('Erro de script: ' + e.message);});
   return page;
 }
 let passo = 0;
@@ -58,8 +58,9 @@ try {
   const visitor = await newPage({ width: 390, height: 844 });
   await visitor.goto(BASE + '#inicio');
   await visitor.click('#inicio [data-flow="vender"]');
+  await visitor.locator('[data-intake-method="manual"]').waitFor({timeout:15000});
   if(await visitor.locator('[data-intake-method="ai"]').isVisible())throw Error('Assistente experimental liberado ao público por padrão.');
-  if(!(await visitor.locator('[data-intake-method="voice"]').isVisible()))throw Error('Método de voz removido.');
+  await visitor.locator('[data-intake-method="voice"]').waitFor({timeout:15000});
   await visitor.click('[data-intake-method="manual"]');
   const f = '#wizardForm ';
   await visitor.selectOption(f + '[name=type]', 'Casa');
