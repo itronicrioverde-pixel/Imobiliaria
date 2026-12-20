@@ -27,6 +27,17 @@ try {
     detailsJson: '{"city":"Rio Verde"}', consent: true, source: 'site-v51', createdAt: serverTimestamp(),
   };
 
+  console.log('Rascunhos privados do assistente:');
+  const draft={payloadJson:JSON.stringify({goal:'vender',fields:{type:'Apartamento'}}),updatedAt:serverTimestamp()};
+  await check('admin salva próprio rascunho',assertSucceeds(setDoc(doc(admin,'marcusDrafts','uid-admin'),draft)));
+  await check('admin recupera o próprio rascunho',assertSucceeds(getDoc(doc(admin,'marcusDrafts','uid-admin'))));
+  await check('visitante não lê rascunho',assertFails(getDoc(doc(visitor,'marcusDrafts','uid-admin'))));
+  await check('outro usuário não lê rascunho',assertFails(getDoc(doc(stranger,'marcusDrafts','uid-admin'))));
+  await check('visitante não grava rascunho',assertFails(setDoc(doc(visitor,'marcusDrafts','uid-admin'),draft)));
+  await check('admin não grava rascunho de outro UID',assertFails(setDoc(doc(admin,'marcusDrafts','uid-x'),draft)));
+  await check('rascunho rejeita arquivos ou campos extras',assertFails(setDoc(doc(admin,'marcusDrafts','uid-admin'),{...draft,attachment:'data:arquivo'})));
+  await check('admin apaga próprio rascunho',assertSucceeds(deleteDoc(doc(admin,'marcusDrafts','uid-admin'))));
+
   console.log('Cadastros (dados pessoais):');
   await check('visitante envia cadastro válido', assertSucceeds(setDoc(doc(visitor, 'incomingLeads', leadId), valid)));
   await check('visitante NÃO lê o cadastro', assertFails(getDoc(doc(visitor, 'incomingLeads', leadId))));

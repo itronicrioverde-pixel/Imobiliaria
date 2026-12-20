@@ -60,6 +60,36 @@ export async function login(user, password) {
 
 export const logout = () => signOut(auth);
 
+// MARCUS local: só configurações e campos de rascunho usam o Firestore; não há API de IA.
+export async function loadMarcusPreferences(){
+  const snapshot=await getDoc(doc(db,'config','marcusLocal'));
+  const p=snapshot.exists()?snapshot.data():{};
+  return {enabled:p.enabled!==false,publicEnabled:p.publicEnabled===true};
+}
+export async function saveMarcusPreferences(p){
+  await auth.authStateReady();
+  if(auth.currentUser?.email!==ADMIN_EMAIL)throw Error('Acesso restrito.');
+  await setDoc(doc(db,'config','marcusLocal'),{enabled:p.enabled===true,publicEnabled:p.enabled===true&&p.publicEnabled===true});
+}
+export async function loadMarcusDraft(){
+  await auth.authStateReady();const user=auth.currentUser;
+  if(user?.email!==ADMIN_EMAIL)return null;
+  const snap=await getDoc(doc(db,'marcusDrafts',user.uid));
+  if(!snap.exists())return null;
+  try{return JSON.parse(snap.data().payloadJson);}catch{return null;}
+}
+export async function saveMarcusDraft(draft){
+  await auth.authStateReady();const user=auth.currentUser;
+  if(user?.email!==ADMIN_EMAIL)throw Error('Acesso restrito.');
+  const payloadJson=JSON.stringify(draft);
+  if(new TextEncoder().encode(payloadJson).length>12000)throw Error('Rascunho muito grande.');
+  await setDoc(doc(db,'marcusDrafts',user.uid),{payloadJson,updatedAt:serverTimestamp()});
+}
+export async function deleteMarcusDraft(){
+  await auth.authStateReady();const user=auth.currentUser;
+  if(user?.email!==ADMIN_EMAIL)throw Error('Acesso restrito.');
+  await deleteDoc(doc(db,'marcusDrafts',user.uid));
+}
 export function watchAdmin(callback) {
   return onAuthStateChanged(auth, user => callback(!!user && user.email === ADMIN_EMAIL));
 }

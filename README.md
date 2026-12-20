@@ -25,6 +25,14 @@ Projeto Firebase: `imobiliario-e62c6` (plano gratuito).
 - Arquivos válidos são adicionados mesmo quando outros são rejeitados. A tela informa o resultado e permite nova seleção. HEIC depende da decodificação do navegador; se não abrir, exporte como JPG ou PNG.
 - Fotos de imóveis sem publicação autorizada permanecem privadas. Materiais de empreendimentos também aceitam múltiplos arquivos em uma operação. A fachada prepara cada foto separadamente e publica a lista ordenada por referência, sem transportar todas as imagens num único lote de gravação.
 
+## MARCUS — assistente de captação experimental
+- Inicialmente só disponível no painel do administrador. Em Assistente IA, selecione “Ativar assistente” ou desligue a opção sem republicar o site. “Liberar para clientes” é opcional e vem desligado. Formulário manual e cadastro por voz existentes permanecem disponíveis.
+- Modo guiado: extração de campos por regras locais e perguntas sobre os dados ausentes. “Ativar IA local” baixa opcionalmente um modelo de linguagem Qwen de pesos abertos (aprox. 500–800 MB); usa WebGPU quando disponível ou WASM. Pode demorar ou não funcionar em alguns dispositivos, especialmente celulares. Não é ChatGPT nem usa API paga. A biblioteca e pesos são baixados de CDN/repositório público; nenhuma inferência de IA passa pelo servidor.
+- Leitura de texto em fotos JPG/PNG/WebP via OCR Tesseract; PDFs via PDF.js (até 5 páginas, OCR se escaneado); áudios compatíveis de até 2 min via Whisper local. Limite de 3 arquivos e 6 MB no total por mensagem. A leitura de áudio e imagem também exige baixar modelos/bibliotecas. Arquivos permanecem no dispositivo durante análise; não são enviados à API nem automaticamente anexados à ficha. Não envie documentos ou dados pessoais sem autorização.
+- Os campos sugeridos devem ser revisados manualmente; não publica automaticamente e não marca consentimento de contato/divulgação. Em caso de falha do modelo ou da biblioteca, é possível continuar com o modo guiado ou formulário atual.
+- O administrador pode recuperar um rascunho privado dos campos identificados (`marcusDrafts/{uid}`). Visitantes não criam rascunhos no banco. As preferências são salvas em `config/marcusLocal`. Os limites do Firebase existente continuam aplicáveis; não exige funções, Vertex, chave de API de IA ou alteração de faturamento.
+- Testes: `node --test scripts/test-marcus.cjs` valida extração e perguntas locais; teste de navegador no CI valida configuração, consentimento, transferência e rascunho sem download de modelo. A leitura real de arquivos/modelo é experimental e deve ser verificada em dispositivos com materiais fictícios antes de liberar a clientes.
+
 ## Estrutura
 - `index.html` — página; `css/site.css` — visual; `img/` — imagens.
 - `js/site.js` — site e painel; `js/capa.js` — carrossel da fachada; `js/db.js` — banco e login.

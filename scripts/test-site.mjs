@@ -15,7 +15,7 @@ const PHOTO = new URL('img/og-capa.jpg', ROOT).pathname;
 const PHOTO2 = new URL('img/duo-hall.webp', ROOT).pathname;
 const PHOTO3 = new URL('img/duo-fitness.webp', ROOT).pathname;
 const extraPhotos=async n=>{const buffer=await readFile(new URL('img/logo-apehouse.png',ROOT));return Array.from({length:n},(_,i)=>({name:'foto-teste-'+i+'.png',mimeType:'image/png',buffer}));};
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.txt': 'text/plain' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.txt': 'text/plain' };
 
 await mkdir(OUT, { recursive: true });
 const server = createServer(async (req, res) => {
@@ -45,7 +45,7 @@ async function newPage(viewport = { width: 1280, height: 900 }) {
     route.fulfill({ body: await readFile(new URL('node_modules/firebase/' + name, ROOT)), contentType: 'text/javascript' });
   });
   const page = await ctx.newPage();
-  page.on('pageerror', e => errors.push('Erro de script: ' + e.message));
+  page.on('pageerror', e => {console.error('Erro de script:',e);errors.push('Erro de script: ' + e.message);});
   return page;
 }
 let passo = 0;
@@ -58,6 +58,9 @@ try {
   const visitor = await newPage({ width: 390, height: 844 });
   await visitor.goto(BASE + '#inicio');
   await visitor.click('#inicio [data-flow="vender"]');
+  await visitor.locator('[data-intake-method="manual"]').waitFor({timeout:15000});
+  if(await visitor.locator('[data-intake-method="ai"]').isVisible())throw Error('Assistente experimental liberado ao público por padrão.');
+  await visitor.locator('[data-intake-method="voice"]').waitFor({timeout:15000});
   await visitor.click('[data-intake-method="manual"]');
   const f = '#wizardForm ';
   await visitor.selectOption(f + '[name=type]', 'Casa');
@@ -109,6 +112,34 @@ try {
   await admin.locator('#adminContent', { hasText: 'Fulano Proprietario Teste' }).waitFor({ timeout: 20000 });
   await shot(admin, '02-admin-cadastros');
   ok('admin entrou com usuário "admin" e senha e viu o cadastro do cliente');
+
+  // MARCUS local: extração real sem modelo remoto, rascunho, revisão e desativação.
+  await admin.click('#adminMarcus');
+  await admin.locator('#marcusStatus',{hasText:'Assistente local disponível'}).waitFor({timeout:20000});
+  if(await admin.locator('#marcusSend').isEnabled())throw Error('Assistente aceitou dados sem autorização.');
+  if(await admin.locator('#marcusPublicEnabled').isChecked())throw Error('Assistente liberado ao público por padrão.');
+  await admin.check('#marcusConsent');
+  await admin.fill('#marcusInput','Quero vender apartamento; Empreendimento: Seven Europa; Bairro: Jardim Europa; Cidade: Rio Verde; ágio de 150 mil; saldo devedor: 230 mil; parcelas 46/180');
+  await admin.click('#marcusSend');
+  await admin.locator('#marcusStatus',{hasText:'Rascunho privado salvo'}).waitFor({timeout:20000});
+  if(!(await admin.locator('#marcusFields').textContent()).includes('Seven Europa'))throw Error('Assistente não identificou empreendimento.');
+  await admin.click('#marcusReview');
+  await admin.locator('#wizardForm').waitFor();
+  if(await admin.locator(f+'[name=development]').inputValue()!=='Seven Europa')throw Error('Assistente não transferiu empreendimento.');
+  if(await admin.locator(f+'[name=financial]').inputValue()!=='Ágio / cessão de direitos')throw Error('Assistente não transferiu ágio.');
+  if(await admin.locator(f+'[name=installmentTotal]').inputValue()!=='180')throw Error('Assistente não transferiu total de parcelas.');
+  if(await admin.locator(f+'[name=consent]').isChecked()||await admin.locator(f+'[name=publicConsent]').isChecked())throw Error('Assistente marcou autorização indevidamente.');
+  await admin.locator('#wizard [data-close=flow]').click();
+  await admin.click('#adminMarcus');
+  await admin.locator('#marcusStatus',{hasText:'Assistente local disponível'}).waitFor({timeout:20000});
+  await admin.locator('#marcusMessages',{hasText:'Retomei seu rascunho privado'}).waitFor();
+  await admin.uncheck('#marcusEnabled');
+  await admin.locator('#marcusStatus',{hasText:'Assistente desativado'}).waitFor();
+  if(await admin.locator('#marcusSend').isEnabled())throw Error('Assistente ativo após desligar.');
+  await admin.check('#marcusEnabled');
+  await admin.locator('#marcusStatus',{hasText:'Assistente disponível no modo local'}).waitFor();
+  await admin.click('#marcusClose');
+  ok('assistente local: extração, rascunho privado, revisão manual e controle de desativação');
 
   // Caixa de entrada: novos cadastros públicos são alertas persistentes até o atendimento.
   await admin.click('[data-view="dashboard"]');
