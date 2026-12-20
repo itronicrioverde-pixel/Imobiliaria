@@ -733,3 +733,16 @@ html{scroll-behavior:auto}
  #publicView .property-facts{font-size:11px;gap:5px 8px}
  #publicView .property-fact-icon{width:15px;height:15px;flex-basis:15px}
 }
+
+
+/* Rodapé compacto no telefone: remover navegação redundante.
+   Mantém identificação profissional, credenciais e acesso administrativo. */
+@media(max-width:767px){
+ #publicView .site-footer-grid>.footer-col:has(.footer-pills),
+ #publicView .site-footer-grid>.footer-col:has(.footer-link-list){display:none!important}
+ #publicView .site-footer{padding:24px 16px 14px}
+ #publicView .site-footer-grid{gap:14px}
+ #publicView .footer-brand-block{gap:10px}
+ #publicView .footer-agent-card{margin:0}
+ #publicView .footer-bottom{margin-top:12px;padding-top:12px}
+}
