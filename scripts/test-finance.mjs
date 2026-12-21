@@ -58,16 +58,16 @@ test('regra padrão de captação própria: 5% com 2,5% para cada parte',()=>{
  assert.equal(rowsFrom([casa],new Map(),{rateBp:null,myBp:null})[0].f,null);
  assert.deepEqual(projectionDefaults(null),{rateBp:500,myBp:5000});
 });
-test('captação de terceiros: simulação de R$ 50 mil de comissão com ambas as divisões',()=>{
+test('captação de terceiros: regra confirmada de 50%, 20% e 30% da comissão total',()=>{
  const initial={...emptyFinance(),proposalCents:100000000,captorName:'Captador'};
  const main=applyCommissionPreset(initial,'captador40');
  assert.deepEqual([calculateDeal(casa,main).gross,calculateDeal(casa,main).brokerage,calculateDeal(casa,main).captor,calculateDeal(casa,main).net],[5000000,2500000,1000000,1500000]);
  assert.equal(matchingCommissionPreset(main),'captador40');
  assert.equal(validateFinance(main,casa),'');
- const alternate=applyCommissionPreset(initial,'captador60');
+ const alternate={...main,captorBp:6000};
  const d=calculateDeal(casa,alternate);
  assert.deepEqual([d.gross,d.brokerage,d.captor,d.net],[5000000,2500000,1500000,1000000]);
- assert.equal(matchingCommissionPreset(alternate),'captador60');
+ assert.equal(matchingCommissionPreset(alternate),null);
  assert.equal(matchingCommissionPreset({...alternate,rateBp:450}),null);
  assert.equal(applyCommissionPreset(alternate,'propria').captorName,'');
 });

@@ -4,8 +4,7 @@ export const MAX_CENTS=1000000000000, MAX_PAYMENTS=100;
 export const DEFAULT_COMMISSION=Object.freeze({rateBp:500,myBp:5000});
 export const COMMISSION_PRESETS=Object.freeze({
  propria:Object.freeze({...DEFAULT_COMMISSION,captorBp:0}),
- captador40:Object.freeze({...DEFAULT_COMMISSION,captorBp:4000}),
- captador60:Object.freeze({...DEFAULT_COMMISSION,captorBp:6000})
+ captador40:Object.freeze({...DEFAULT_COMMISSION,captorBp:4000})
 });
 export function projectionDefaults(saved=null){return saved??DEFAULT_COMMISSION;}
 export function applyCommissionPreset(record,key){

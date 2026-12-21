@@ -127,8 +127,7 @@ try {
   await admin.locator('#fin-breakdown .finance-net',{hasText:'25.000,00'}).waitFor();
   await admin.click('[data-fin-preset="captador40"]');
   await admin.locator('#fin-breakdown .finance-net',{hasText:'15.000,00'}).waitFor();
-  await admin.click('[data-fin-preset="captador60"]');
-  await admin.locator('#fin-breakdown .finance-net',{hasText:'10.000,00'}).waitFor();
+  if(await admin.locator('[data-fin-preset]').count()!==2)throw Error('Apenas as duas regras confirmadas devem estar disponíveis');
   await admin.selectOption('#fin-stage','contratada');
   await admin.fill('#fin-proposal','500000');
   await admin.fill('#fin-closed','500000');
