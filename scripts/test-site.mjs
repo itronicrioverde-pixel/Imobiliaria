@@ -171,11 +171,17 @@ try {
   await admin.fill('#aboutForm [name=instagram]','@perfil_teste');
   await admin.fill('#aboutForm [name=bio]','Apresentação de teste em Rio Verde.');
   await admin.fill('#aboutVideoTitle','Tour de teste');
-  await admin.fill('#aboutVideoUrl','https://www.instagram.com/reel/TestReel01/');
+  await admin.fill('#aboutVideoUrl','https://www.instagram.com/reel/Dg2RWhmRRGc/');
   await admin.click('#aboutVideoAdd');
   await admin.fill('#aboutVideoTitle','Apresentação de teste');
   await admin.fill('#aboutVideoUrl','https://youtu.be/abcdefghijk');
   await admin.click('#aboutVideoAdd');
+  // Atribui uma capa personalizada sem alterar o link nem a ordem dos vídeos.
+  const coverChooser=admin.waitForEvent('filechooser');
+  await admin.locator('[data-about-cover="1"]').click();
+  await (await coverChooser).setFiles(PHOTO);
+  await admin.locator('#aboutSaveStatus',{hasText:'Capa pronta'}).waitFor();
+  if(!((await admin.locator('.about-admin-thumb').nth(1).getAttribute('src'))||'').startsWith('data:image/jpeg;base64,'))throw Error('Capa personalizada não preparada.');
   await admin.click('#aboutForm [type=submit]');
   await admin.locator('#aboutSaveStatus',{hasText:'salvos no site'}).waitFor({timeout:20000});
   await visitor.goto(BASE+'#sobre-mim');
@@ -184,6 +190,10 @@ try {
   await visitor.locator('.about-video-card',{hasText:'Tour de teste'}).waitFor();
   if(await visitor.locator('.about-instagram').getAttribute('href')!=='https://www.instagram.com/perfil_teste/')throw Error('Instagram incorreto no perfil.');
   if(await visitor.locator('.about-video-card').count()!==2)throw Error('Vídeos não gravados no perfil.');
+  if(await visitor.locator('.about-cover-image').first().getAttribute('src')!=='img/about-reel-Dg2RWhmRRGc.jpg')throw Error('Miniatura original não vinculada ao Reel.');
+  if(!((await visitor.locator('.about-cover-image').nth(1).getAttribute('src'))||'').startsWith('data:image/jpeg;base64,'))throw Error('Capa personalizada não persistiu no perfil público.');
+  await visitor.locator('.about-cover-image').first().evaluate(img=>img.decode());
+  await visitor.locator('.about-cover-image').nth(1).evaluate(img=>img.decode());
   if(await visitor.locator('#launches').isVisible())throw Error('Lançamentos aparecem na página Sobre mim.');
   // Bloqueia a rede do iframe sintético, verificando a criação do player sem depender de terceiros.
   await visitor.route('https://www.youtube-nocookie.com/**',route=>route.fulfill({contentType:'text/html',body:'<html><body>Vídeo de teste</body></html>'}));
@@ -205,7 +215,7 @@ try {
   await admin.click('#aboutForm [type=submit]');
   await admin.locator('#aboutSaveStatus',{hasText:'salvos no site'}).waitFor({timeout:20000});
   const profile=await admin.evaluate(async()=>{const db=await backend();return db.loadAboutProfile();});
-  if(profile.videos.length!==1||profile.videos[0].title!=='Apresentação de teste')throw Error('Remoção não persistiu.');
+  if(profile.videos.length!==1||profile.videos[0].title!=='Apresentação de teste'||!profile.videos[0].cover?.startsWith('data:image/jpeg;base64,'))throw Error('Remoção não persistiu.');
   ok('perfil Sobre mim: edição, Instagram, vídeos, persistência e navegação');
 
 
