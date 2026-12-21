@@ -83,3 +83,5 @@ Manual (com Node.js e Firebase CLI): `npm ci && npm run build && npm run deploy`
 
 ## Mapa de cores
 - Duo Haus: verdes indicam unidades liberadas na tabela de 05/12/2026 até que uma tabela mais recente seja cadastrada. A planta permite listar os finais por pavimento; unidades ausentes da tabela ficam cinza e sua numeração comercial é a confirmar. Nunca inferir venda ou reserva a partir de ausência da tabela. Vermelho vendido; laranja reservado ou em negociação, apenas segundo dados confirmados. Editor administrativo por pavimento/unidade atualiza o CSV de rascunho, depois o corretor confirma fonte e data para publicação. As cores permanecem como última referência quando vencem duas horas, com aviso de atualização pendente e preço sob consulta.
+
+- Confirmações individuais preservam a data anterior de cada unidade e não renovam a validade do estoque inteiro. Os finais sem confirmação individual mantêm a referência histórica da tabela de 05/12/2026, quando presente.

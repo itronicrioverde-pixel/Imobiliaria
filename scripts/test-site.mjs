@@ -781,7 +781,17 @@ try {
   await visitor2.locator('#srUnits [data-sr-unit="701"].catalog-state-disponivel').waitFor();
   await visitor2.locator('#srUnits [data-sr-unit="702"].catalog-state-reservado').waitFor();
   await visitor2.locator('#srUnits [data-sr-unit="703"].catalog-state-vendido').waitFor();
-  await visitor2.locator('#srUnits [data-sr-unit="704"].catalog-state-confirmar').waitFor();
+  await visitor2.locator('#srUnits [data-sr-unit="704"].catalog-state-disponivel',{hasText:'ref.'}).waitFor();
+  await visitor2.locator('#srUnits [data-sr-unit="706"].catalog-state-confirmar').waitFor();
+  await admin.selectOption('#duoEditUnit','704');
+  await admin.selectOption('#duoEditStatus','vendido');
+  admin.once('dialog',d=>d.accept());
+  await admin.click('#duoEditSave');
+  await expectToast(admin,'Unidade 704 atualizada.');
+  await visitor2.reload();
+  await visitor2.locator('#srFloors [data-sr-floor="7"]').click();
+  await visitor2.locator('#srUnits [data-sr-unit="704"].catalog-state-vendido').waitFor();
+  await visitor2.locator('#srUnits [data-sr-unit="702"].catalog-state-reservado').waitFor();
   ok('Terra Città e Brezza: tabela por quadras, cores de situação, galeria do book, publicação e tela móvel');
 
 

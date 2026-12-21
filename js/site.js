@@ -499,22 +499,27 @@ function renderFloors(){
  for(const num of floorReference(floor))if(!options.some(u=>u[0]===num))options.push([num,floor,null]);
  for(const r of matching)if(!options.some(u=>u[0]===r.unit))options.push([r.unit,floor,null]);
  options.sort((a,b)=>Number(a[0])-Number(b[0]));
- const getLive=u=>matching.find(r=>r.unit===u[0]),state=u=>valid?(getLive(u)?.status||'confirmar'):(getHistorical(u)?'disponivel':'confirmar');
+ const getLive=u=>matching.find(r=>r.unit===u[0]),rowStamp=r=>r?Date.parse(r.confirmedAt||snap.asOf):NaN;
+ const rowFresh=r=>Number.isFinite(rowStamp(r))&&rowStamp(r)<=Date.now()+60000&&Date.now()-rowStamp(r)<=7200000;
+ const state=u=>getLive(u)?.status||(getHistorical(u)?'disponivel':'confirmar');
+ const isCurrent=u=>rowFresh(getLive(u));
+ const unitReferenceDate=u=>{const r=getLive(u);return Number.isFinite(rowStamp(r))?new Date(rowStamp(r)).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'05/12/2026';};
  const referenceDate=valid?new Date(stamp).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'05/12/2026';
- const labelFor=u=>stateLabels[state(u)]+(state(u)!=='confirmar'&&!fresh?' na referência':'');
+ const labelFor=u=>stateLabels[state(u)]+(state(u)!=='confirmar'&&!isCurrent(u)?' na referência de '+unitReferenceDate(u):'');
  if(!options.some(u=>u[0]===unit?.[0]))unit=options.find(u=>state(u)==='disponivel')||options[0]||null;else unit=options.find(u=>u[0]===unit[0]);
  el('srFloors').innerHTML=floors.map(([n,l])=>`<button class="sr-floor" aria-pressed="${+n===floor}" data-sr-floor="${n}">${l}</button>`).join('');
  el('srFloorTitle').textContent=floors.find(x=>+x[0]===floor)[1]+(floor>0&&floor<18?' pavimento':'');
- el('srFloorDesc').innerHTML=esc(desc(floor))+'<div class="catalog-legend">'+duoLegend.map(([k,v])=>'<span><i class="catalog-state-'+k+'"></i>'+v+'</span>').join('')+'</div><div class="duo-stock-reference '+(fresh?'':'duo-stock-historical')+'"><strong>'+ (fresh?'Última confirmação: ':'Mapa de referência: ')+esc(referenceDate)+'</strong><small>'+ (fresh?esc(snap.source)+' · confirme antes de negociar.':valid?'Últimos status informados; atualização pendente. Não representa estoque atual.':'Verde: unidades liberadas na tabela de 05/12/2026. As demais precisam de confirmação; ausência na tabela não significa venda ou reserva.')+'</small></div>';
- el('srUnits').innerHTML=options.map(u=>`<button class="catalog-unit catalog-state-${state(u)}" data-sr-unit="${u[0]}" aria-label="Unidade ${u[0]} · ${labelFor(u)}" aria-pressed="${u[0]===unit?.[0]}"><span class="duo-unit-number">${u[0]}</span><small class="duo-unit-status">${stateLabels[state(u)]}${state(u)!=='confirmar'&&!fresh?' · ref.':''}</small></button>`).join('');
- if(fresh)expiry=setTimeout(renderFloors,Math.max(100,stamp+7200100-Date.now()));
+ el('srFloorDesc').innerHTML=esc(desc(floor))+'<div class="catalog-legend">'+duoLegend.map(([k,v])=>'<span><i class="catalog-state-'+k+'"></i>'+v+'</span>').join('')+'</div><div class="duo-stock-reference '+(fresh?'':'duo-stock-historical')+'"><strong>'+ (fresh?'Última confirmação: ':'Mapa de referência: ')+esc(referenceDate)+'</strong><small>'+ (valid?'Cada unidade mantém a data da sua última informação. Unidades sem nova confirmação preservam a referência de 05/12/2026. Cores com “ref.” não representam estoque atual.':'Verde: unidades liberadas na tabela de 05/12/2026. As demais precisam de confirmação; ausência na tabela não significa venda ou reserva.')+'</small></div>';
+ el('srUnits').innerHTML=options.map(u=>`<button class="catalog-unit catalog-state-${state(u)}" data-sr-unit="${u[0]}" aria-label="Unidade ${u[0]} · ${labelFor(u)}" aria-pressed="${u[0]===unit?.[0]}"><span class="duo-unit-number">${u[0]}</span><small class="duo-unit-status">${stateLabels[state(u)]}${state(u)!=='confirmar'&&!isCurrent(u)?' · ref.':''}</small></button>`).join('');
+ const nextExpiry=matching.filter(rowFresh).map(r=>rowStamp(r)+7200100).sort((a,b)=>a-b)[0];
+ if(Number.isFinite(nextExpiry))expiry=setTimeout(renderFloors,Math.max(100,nextExpiry-Date.now()));
  if(!unit){el('srDetails').innerHTML='<p>Não há unidades residenciais indicadas neste pavimento.</p>';return;}
- const [num,f,area,price,ato,three,month,semi,once,finance,plan]=unit,r=getLive(unit),label=labelFor(unit),current=fresh&&r;
+ const [num,f,area,price,ato,three,month,semi,once,finance,plan]=unit,r=getLive(unit),label=labelFor(unit),current=rowFresh(r);
  const m2=current&&Number.isFinite(r.area)?r.area:area;
  const heading=`<div class="sr-eyebrow">Unidade ${num}${Number.isFinite(m2)?' · '+m2.toLocaleString('pt-BR')+' m²':''} · ${label}</div>`;
- if(state(unit)==='vendido'||state(unit)==='reservado'||state(unit)==='negociacao'){el('srDetails').innerHTML=heading+'<p class="sr-note">'+(fresh?'Situação informada pela tabela vigente.':'Última situação informada em '+esc(referenceDate)+'; atualização pendente.')+' Consulte a ApêHouse para confirmar ou conhecer outras opções.</p>';return;}
+ if(state(unit)==='vendido'||state(unit)==='reservado'||state(unit)==='negociacao'){el('srDetails').innerHTML=heading+'<p class="sr-note">'+(current?'Situação informada em '+esc(unitReferenceDate(unit))+'.':'Última situação informada em '+esc(unitReferenceDate(unit))+'; atualização pendente.')+' Consulte a ApêHouse para confirmar ou conhecer outras opções.</p>';return;}
  if(current){el('srDetails').innerHTML=heading+'<div class="sr-price">'+(Number.isFinite(r.price)?brl(r.price):'Sob consulta')+'</div>'+(r.terms?'<p class="catalog-terms">'+esc(r.terms)+'</p>':'')+'<p class="sr-note">Condições e disponibilidade exigem confirmação.</p>';return;}
- if(valid||!Number.isFinite(price)){el('srDetails').innerHTML=heading+'<p>Preço e condições sob consulta.</p>'+(!r&&!getHistorical(unit)?'<p class="sr-note">Identificação de referência pelos finais da planta; numeração comercial e situação a confirmar.</p>':'');return;}
+ if(r||!Number.isFinite(price)){el('srDetails').innerHTML=heading+'<p>Preço e condições sob consulta.</p>'+(!r&&!getHistorical(unit)?'<p class="sr-note">Identificação de referência pelos finais da planta; numeração comercial e situação a confirmar.</p>':'');return;}
  const before=ato+three*3+month*43+semi*7+once;
  el('srDetails').innerHTML=heading+`<div class="sr-price">${brl(price)}</div><div class="sr-note">Preço histórico · 05/12/2026 · Plano ${plan}: ${plan===1?'30% até a parcela única e 70% de saldo final':'35% até a parcela única e 65% de saldo final'}, sujeito a crédito. Não representa oferta vigente.</div><div class="sr-terms">${[['Ato · dez/26',ato],['3× 30/60/90 (cada)',three],['43× mensais (cada)',month],['7× semestrais (cada)',semi],['Única · out/29',once],['Total nominal até única',before],['Saldo final · nov/30',finance]].map(([l,v])=>`<div><span>${l}</span><b>${brl(v)}</b></div>`).join('')}</div><p class="sr-note">Sem correções, taxas ou custos de financiamento. Diferenças de centavos por arredondamento da tabela.</p>`;
 }
