@@ -64,16 +64,27 @@ function openMarcus(goal=''){
  const s=marcusSession;const token=++marcusSequence;
  s.available=false;s.status='Verificando configuração do assistente…';
  dialog.innerHTML=`<div class="marcus-shell">
- <header class="marcus-header"><div class="marcus-brand"><span class="marcus-symbol" aria-hidden="true">✦</span><div><h2 id="marcusTitle">MARCUS</h2><p>Assistente de captação</p></div></div><button type="button" class="close-round" id="marcusClose" aria-label="Fechar assistente">×</button></header>
- <div class="marcus-body"><section class="marcus-chat" aria-label="Conversa"><div class="marcus-conversation" role="log" aria-live="polite" id="marcusMessages"></div><div id="marcusQuick" class="marcus-quick" aria-label="Respostas sugeridas"></div></section>
- <details class="marcus-progress" ${matchMedia('(min-width:721px)').matches?'open':''}><summary>Ficha de captação <span id="marcusCount">0 campos</span></summary><p id="marcusProgressMeta" class="marcus-progress-meta">Aguardando informações do imóvel.</p><div class="marcus-meter" role="progressbar" aria-label="Campos essenciais preenchidos" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="marcusMeter"><span></span></div><div class="marcus-fields" id="marcusFields"></div><p class="check-note">Confira as informações antes de salvar. Nada é publicado automaticamente.</p></details></div>
- <div class="marcus-bottom"><label class="marcus-consent"><input type="checkbox" id="marcusConsent"><span>Autorizo a leitura local de textos e anexos e o rascunho privado, quando administrador. Não envie dados sem autorização.</span></label>
+ <header class="marcus-header"><div class="marcus-brand"><span class="marcus-symbol" aria-hidden="true">✦</span><div><h2 id="marcusTitle">MARCUS</h2><p>Assistente de captação</p></div></div>
+ <div class="marcus-header-controls"><button type="button" class="marcus-header-btn" id="marcusSheetToggle" aria-controls="marcusSheet" aria-expanded="false" title="Ver ficha de captação">Ficha <span id="marcusSheetCount">0</span></button>
+ <details class="marcus-settings-menu" id="marcusSettingsMenu"><summary class="marcus-header-btn marcus-gear" id="marcusSettingsToggle" aria-label="Configurações" title="Configurações"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8M9 3l-.6 2.4-2 .9-2.1-1.2-2.3 4 .8 2.1v1.6L2 14.9l2.3 4 2.1-1.2 2 .9L9 21h6l.6-2.4 2-.9 2.1 1.2 2.3-4-.8-2.1v-1.6l.8-2.1-2.3-4-2.1 1.2-2-.9L15 3Z"/></svg></summary>
+ <div class="marcus-settings-popover"><h3>Configurações</h3>
  ${admin?'<div class="marcus-settings"><label><input type="checkbox" id="marcusEnabled"><span>Ativar assistente</span></label><label><input type="checkbox" id="marcusPublicEnabled"><span>Liberar para clientes</span></label></div>':''}
- <div class="marcus-local-mode"><span id="marcusMode">Modo guiado · processamento local</span><button type="button" class="subtle-btn" id="marcusLoadModel" title="Modelo de linguagem de código aberto; download inicial de aproximadamente 500–800 MB">Ativar IA local</button></div>
- <div id="marcusFiles" class="marcus-files"></div><form id="marcusForm"><label class="marcus-sr" for="marcusInput">O que deseja cadastrar?</label><textarea id="marcusInput" rows="2" maxlength="12000" placeholder="Conte sobre o imóvel ou anexe o material…"></textarea>
- <div class="marcus-toolbar"><label class="marcus-tool" for="marcusFileInput" title="Anexar foto, PDF ou áudio" aria-label="Anexar foto, PDF ou áudio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg><span>Anexar</span></label><input id="marcusFileInput" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,audio/*" multiple hidden><button type="button" id="marcusRecord" class="marcus-tool" aria-label="Gravar áudio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg><span>Áudio</span></button><button type="submit" id="marcusSend" class="marcus-send">Enviar <span aria-hidden="true">↑</span></button></div></form>
- <p id="marcusStatus" class="marcus-status" role="status"></p><div class="marcus-actions"><button type="button" class="subtle-btn" id="marcusReset">Nova conversa</button><button type="button" class="subtle-btn" id="marcusManual">Formulário manual</button><button type="button" class="dark-action" id="marcusReview">Revisar ficha</button></div></div></div>`;
- const sheet=dialog.querySelector('.marcus-progress');sheet.addEventListener('toggle',()=>{if(matchMedia('(max-width:720px)').matches&&sheet.open)sheet.scrollIntoView({block:'nearest'});});
+ <div class="marcus-local-mode"><span id="marcusMode">Modo guiado · processamento local</span><button type="button" class="subtle-btn" id="marcusLoadModel" title="Modelo de linguagem de código aberto; download inicial de aproximadamente 500–800 MB">Ativar IA local</button></div><div class="marcus-menu-actions"><button type="button" class="subtle-btn" id="marcusManual">Formulário manual</button><button type="button" class="subtle-btn" id="marcusReset">Nova conversa</button></div></div></details>
+ <button type="button" class="close-round" id="marcusClose" aria-label="Fechar assistente">×</button></div></header>
+ <div class="marcus-body"><section class="marcus-chat" aria-label="Conversa"><div class="marcus-conversation" role="log" aria-live="polite" id="marcusMessages"></div><div id="marcusQuick" class="marcus-quick" aria-label="Respostas sugeridas"></div></section>
+ <details class="marcus-progress" id="marcusSheet"><summary>Ficha de captação <span id="marcusCount">0 campos</span></summary><p id="marcusProgressMeta" class="marcus-progress-meta">Aguardando informações do imóvel.</p><div class="marcus-meter" role="progressbar" aria-label="Campos essenciais preenchidos" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="marcusMeter"><span></span></div><div class="marcus-fields" id="marcusFields"></div><p class="check-note">Confira as informações antes de salvar. Nada é publicado automaticamente.</p></details></div>
+ <div class="marcus-bottom">
+ <label class="marcus-consent" title="Autorize a leitura dos seus textos e anexos no dispositivo e, se administrador, o rascunho privado. Não envie dados sem autorização."><input type="checkbox" id="marcusConsent"><span>Autorizo leitura local${admin?' e rascunho privado':''} dos materiais.</span></label>
+ <div id="marcusFiles" class="marcus-files"></div>
+ <form id="marcusForm"><label class="marcus-sr" for="marcusInput">O que deseja cadastrar?</label>
+ <label class="marcus-tool marcus-attachment" for="marcusFileInput" role="button" tabindex="0" title="Anexar foto, PDF ou áudio" aria-label="Anexar foto, PDF ou áudio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg></label><input id="marcusFileInput" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,audio/*" multiple hidden>
+ <button type="button" id="marcusRecord" class="marcus-tool" title="Gravar áudio" aria-label="Gravar áudio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg><span class="marcus-sr">Áudio</span></button>
+ <textarea id="marcusInput" rows="1" maxlength="12000" placeholder="Digite sua mensagem…"></textarea><button type="submit" id="marcusSend" class="marcus-send" aria-label="Enviar mensagem" title="Enviar mensagem"><span>Enviar</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></form>
+ <div class="marcus-bottom-actions"><p id="marcusStatus" class="marcus-status" role="status"></p><div class="marcus-actions"><button type="button" class="dark-action" id="marcusReview">Revisar ficha</button></div></div></div></div>`;
+ const sheet=dialog.querySelector('#marcusSheet'),sheetToggle=dialog.querySelector('#marcusSheetToggle'),settingsMenu=dialog.querySelector('#marcusSettingsMenu');
+ sheetToggle.onclick=()=>{sheet.open=!sheet.open;settingsMenu.open=false;};
+ sheet.addEventListener('toggle',()=>{sheetToggle.setAttribute('aria-expanded',String(sheet.open));sheetToggle.title=sheet.open?'Fechar ficha de captação':'Ver ficha de captação';if(!sheet.open)requestAnimationFrame(()=>{const chat=dialog.querySelector('#marcusMessages');chat.scrollTop=chat.scrollHeight;});});
+ dialog.addEventListener('click',e=>{if(settingsMenu.open&&!settingsMenu.contains(e.target))settingsMenu.open=false;},{signal:(()=>{dialog.marcusClickController?.abort();dialog.marcusClickController=new AbortController();return dialog.marcusClickController.signal;})()});
  const get=k=>dialog.querySelector('#'+k),messages=get('marcusMessages'),inp=get('marcusInput'),files=get('marcusFiles'),consent=get('marcusConsent'),status=get('marcusStatus'),send=get('marcusSend'),record=get('marcusRecord'),fileInput=get('marcusFileInput');
  const active=()=>dialog.open&&marcusSession===s&&marcusSequence===token&&s.admin===(isAdmin===true);
  function draw(){
@@ -82,7 +93,7 @@ function openMarcus(goal=''){
   if(s.busy){const div=document.createElement('div');div.className='marcus-message marcus-assistant marcus-thinking';div.textContent='Analisando as informações…';messages.append(div);}
   messages.scrollTop=messages.scrollHeight;
   const count=Object.keys(s.fields).length;
-  get('marcusCount').textContent=count+' '+(count===1?'campo':'campos');
+  get('marcusCount').textContent=count+' '+(count===1?'campo':'campos');get('marcusSheetCount').textContent=String(count);
   const required=s.goal==='vender'?['type','city','district','financial','occupancy','furnished','relationship','name','phone']:['type','city','name','phone'];
   const filled=s.goal?required.filter(k=>Object.hasOwn(s.fields,k)).length:0,percent=s.goal?Math.round(filled/required.length*100):0;
   get('marcusMeter').setAttribute('aria-valuenow',String(percent));get('marcusMeter').firstElementChild.style.width=percent+'%';
@@ -107,14 +118,16 @@ function openMarcus(goal=''){
   get('marcusReset').disabled=s.busy;
   get('marcusReview').disabled=s.busy||!MARCUS_GOALS.includes(s.goal)||!Object.keys(s.fields).length;
   get('marcusManual').disabled=s.busy;
-  record.querySelector('span').textContent=s.recorder?.state==='recording'?'Parar':'Áudio';
+  const recording=s.recorder?.state==='recording';record.querySelector('span').textContent=recording?'Parar':'Áudio';record.setAttribute('aria-label',recording?'Parar gravação':'Gravar áudio');record.title=recording?'Parar gravação':'Gravar áudio';record.classList.toggle('recording',recording);
  }
  function addFiles(items){
   const list=Array.from(items||[]);
   for(const item of list){if(s.files.length>=3){s.status='Limite de 3 arquivos por mensagem.';break;}const mime=item.type.split(';')[0].toLowerCase();if(!MARCUS_MIMES.has(mime)||!item.size){s.status='Formato não compatível. Use JPG, PNG, WebP, PDF ou áudio MP3/M4A/WAV/OGG/WebM.';continue;}if((mime!=='application/pdf'&&item.size>MARCUS_SMALL_LIMIT)||s.files.reduce((n,f)=>n+f.size,0)+item.size>MARCUS_LIMIT){s.status='Limite: 6 MB por imagem/áudio e 220 MB de anexos por mensagem. Divida arquivos maiores.';continue;}if(mime==='application/pdf'&&item.size>40*1024*1024&&!confirm('PDF grande: a leitura local pode demorar ou falhar em celulares com pouca memória. Continuar?'))continue;s.files.push(item);}
   draw();
  }
- inp.value=s.input;inp.oninput=()=>{s.input=inp.value;};consent.onchange=()=>{s.consent=consent.checked;draw();};
+ const resizeInput=()=>{inp.style.height='auto';inp.style.height=Math.min(100,Math.max(40,inp.scrollHeight))+'px';};
+ inp.value=s.input;inp.oninput=()=>{s.input=inp.value;resizeInput();};consent.onchange=()=>{s.consent=consent.checked;draw();};
+ dialog.querySelector('.marcus-attachment').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&!fileInput.disabled){e.preventDefault();fileInput.click();}};
  fileInput.onchange=()=>{if(active()&&s.consent&&!s.busy)addFiles(fileInput.files);fileInput.value='';};
  record.onclick=async()=>{
   if(!active()||!s.consent||s.busy)return;
@@ -194,7 +207,7 @@ function openMarcus(goal=''){
    s.messages.push({role:'user',text:[text,...selected.map(f=>'Anexo: '+f.name)].filter(Boolean).join('\n')});
    const msg=typeof result.message==='string'?result.message.trim().slice(0,400):'';
    s.messages.push({role:'assistant',text:[msg,next?.text||'Já posso preparar a ficha para revisão. Se quiser, envie mais informações.'].filter(Boolean).join('\n\n')});
-   s.status=[...warnings,...failed.map(f=>f.name+': '+f.error)].join(' | ');s.files=failed.map(f=>f.file);s.input='';inp.value='';
+   s.status=[...warnings,...failed.map(f=>f.name+': '+f.error)].join(' | ');s.files=failed.map(f=>f.file);s.input='';inp.value='';resizeInput();
    if(s.admin){
     try{const db=await backend();await db.saveMarcusDraft({goal:s.goal,fields:s.fields,skipped:s.skipped,question:s.question,next:next?.text||''});if(active())s.status=[s.status,'Rascunho privado salvo. Revise a ficha para concluir.'].filter(Boolean).join(' | ');}
     catch{if(active())s.status='Campos identificados, mas o rascunho não foi salvo. Você ainda pode revisar a ficha.';}
