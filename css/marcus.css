@@ -96,3 +96,91 @@
  .marcus-body{min-height:240px}
  .marcus-conversation{max-height:270px}
 }
+
+/* Chat-first: configurações não ocupam a altura da conversa; ficha sob demanda. */
+.marcus-header{position:relative;z-index:3;padding:12px 18px}
+.marcus-header-controls{display:flex;align-items:center;gap:8px;flex:none}
+.marcus-header-btn{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;min-height:37px;padding:7px 11px;border-radius:11px;color:#fff;background:#ffffff16;border:1px solid #ffffff36;font:inherit;font-size:12px;font-weight:650;cursor:pointer;list-style:none;white-space:nowrap}
+.marcus-header-btn::-webkit-details-marker{display:none}
+.marcus-header-btn[aria-expanded=true]{background:#ffffff32}
+#marcusSheetCount{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 4px;border-radius:99px;background:#ffffff23;font-size:11px}
+.marcus-gear{width:37px;padding:0}
+.marcus-gear svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.marcus-settings-menu{position:static}
+.marcus-settings-popover{position:absolute;z-index:5;right:15px;top:calc(100% + 6px);width:min(292px,calc(100% - 30px));padding:13px;background:#fff;color:var(--marcus-ink);border:1px solid var(--marcus-line);border-radius:15px;box-shadow:0 14px 34px #193a2d2b}
+.marcus-settings-popover h3{font-size:14px;margin:0 0 12px}
+.marcus-settings-popover .marcus-settings{display:grid;gap:10px;margin:0 0 12px}
+.marcus-settings-popover .marcus-local-mode{display:grid;gap:7px;padding:9px}
+.marcus-settings-popover .marcus-local-mode .subtle-btn{max-width:100%;justify-self:start}
+.marcus-new{width:100%;font-size:12px}
+.marcus-body{display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden}
+.marcus-body:has(.marcus-progress[open]){grid-template-columns:minmax(0,1.65fr) minmax(250px,1fr)}
+.marcus-progress:not([open]){display:none}
+.marcus-chat{padding:14px 20px 10px;min-height:0}
+.marcus-conversation{min-height:0}
+.marcus-message{max-width:min(88%,660px)}
+.marcus-bottom{padding:7px 18px 9px}
+.marcus-consent{margin:0 0 6px;font-size:11px;align-items:center}
+#marcusForm{display:flex;align-items:flex-end;gap:6px;padding:5px;border-radius:17px}
+#marcusInput{flex:1 1 0;min-width:0;width:0;min-height:40px;height:40px;max-height:100px;padding:10px 5px;font-size:14px;line-height:20px}
+.marcus-tool,.marcus-send{flex:none;min-height:40px;min-width:40px;padding:8px;gap:5px}
+.marcus-tool{width:40px}
+.marcus-tool svg,.marcus-send svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.marcus-send{margin-left:0;padding:8px 12px}
+.marcus-tool.recording{background:#fce4e3;color:#b13c3c;outline:2px solid #b13c3c}
+.marcus-bottom-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:5px;min-width:0}
+.marcus-bottom-actions .marcus-status{flex:1;min-width:0;margin:0;max-height:43px;font-size:10px}
+.marcus-bottom-actions .marcus-actions{margin:0;flex:none;gap:5px}
+.marcus-bottom-actions .marcus-actions button{min-height:31px;font-size:11px;padding:7px 10px}
+.marcus-files{max-height:54px}
+@media(max-width:720px){
+ .marcus-header{padding:9px 12px;gap:6px}
+ .marcus-header-controls{gap:5px}
+ .marcus-symbol{width:34px;height:34px;font-size:20px;border-radius:11px}
+ .marcus-brand{gap:7px}.marcus-brand h2{font-size:16px}.marcus-brand p{font-size:10px}
+ .marcus-header-btn{min-height:34px;padding:6px 8px}.marcus-gear{width:34px;padding:0}
+ .marcus-header .close-round{width:34px;height:34px;min-width:34px}
+ .marcus-body:has(.marcus-progress[open]){grid-template-columns:minmax(0,1fr)}
+ .marcus-body:has(.marcus-progress[open]) .marcus-chat{display:none}
+ .marcus-chat{padding:12px}
+ .marcus-progress{overflow:auto;padding:13px 14px;border-top:0}
+ .marcus-fields{max-height:none;overflow:visible}
+ .marcus-bottom{padding:6px 9px 8px}
+ .marcus-bottom-actions{flex-wrap:wrap;gap:4px}
+ .marcus-bottom-actions .marcus-status{flex:1 1 100%;max-height:32px}
+ .marcus-bottom-actions .marcus-actions{margin-left:auto}
+ #marcusInput{font-size:16px}
+ .marcus-tool,.marcus-send{min-width:36px;width:36px;height:36px;min-height:36px;padding:6px}
+ .marcus-send span{display:none}
+ .marcus-message{max-width:95%}
+}
+@media(max-width:360px){
+ .marcus-brand p{display:none}
+ .marcus-brand h2{font-size:14px}
+ .marcus-symbol{width:29px;height:29px}
+ .marcus-header-controls{gap:4px}
+ #marcusForm{gap:3px}
+}
+@media(max-height:530px){
+ .marcus-dialog{overflow:hidden}
+ .marcus-shell{height:calc(100dvh - 14px);min-height:0}
+ .marcus-body{min-height:0}
+ .marcus-conversation{max-height:none}
+ .marcus-settings-popover{max-height:calc(100dvh - 90px);overflow:auto}
+}
+.marcus-menu-actions{display:grid;gap:6px}
+.marcus-menu-actions button{font-size:12px;width:100%}
+.marcus-bottom-actions .marcus-actions button{flex:none;white-space:nowrap}
+.marcus-tool:focus-visible,.marcus-header-btn:focus-visible{outline:2px solid #78a990;outline-offset:2px}
+@media(max-width:720px){
+ .marcus-bottom-actions{flex-wrap:nowrap;gap:8px}
+ .marcus-bottom-actions .marcus-status{flex:1 1 0;max-height:42px;overflow:auto}
+ .marcus-bottom-actions .marcus-actions{margin-left:0}
+ .marcus-chat{padding:10px}
+}
+.marcus-quick:empty{display:none}
+@media(max-height:530px){
+ .marcus-chat{padding:6px 10px}
+ .marcus-bottom{padding:5px 9px}
+ .marcus-header{padding:7px 12px}
+}
