@@ -1,0 +1,43 @@
+.about-page{color:#182a25;margin:0 auto 30px;max-width:1140px;padding:12px clamp(8px,2vw,26px) 24px}
+.about-page .catalog-back{display:inline-flex;margin-bottom:18px}
+.about-intro{display:grid;grid-template-columns:minmax(230px,.72fr) minmax(0,1fr);align-items:stretch;overflow:hidden;border-radius:28px;background:#f5f7f6;border:1px solid #e1e8e4;box-shadow:0 10px 35px #172b2310}
+.about-portrait{min-height:360px;position:relative;background:#e3e9e5}
+.about-portrait img{display:block;width:100%;height:100%;position:absolute;object-fit:cover;object-position:center 28%}
+.about-bio{padding:clamp(24px,4.5vw,54px)}
+.about-eyebrow{font-size:12px;letter-spacing:.15em;font-weight:750;color:#3b6554}
+.about-bio h1{font-size:clamp(32px,5vw,52px);letter-spacing:-.045em;line-height:1.1;margin:10px 0}
+.about-role{color:#4a6258;font-weight:650;font-size:14px;margin:0 0 22px}
+.about-story p{font-size:16px;line-height:1.7;margin:0 0 14px;white-space:pre-line;overflow-wrap:anywhere}
+.about-contact{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.about-action,.about-follow{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;font-size:14px;font-weight:650}
+.about-action{min-height:44px;padding:11px 17px;border-radius:999px}
+.about-action svg,.about-follow svg{height:19px;width:19px}
+.about-wa{background:#244d3b;color:white}
+.about-instagram{background:white;color:#244d3b;border:1px solid #c9d8d0}
+.about-media{margin:30px 0 0;padding:clamp(20px,3vw,32px);background:#f5f7f6;border:1px solid #e1e8e4;border-radius:24px}
+.about-media-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.about-media h2{font-size:clamp(24px,3vw,32px);letter-spacing:-.03em;margin:0}
+.about-media>p{color:#52685e;margin:8px 0 20px;line-height:1.55;font-size:15px}
+.about-follow{color:#315b48}
+.about-video-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px}
+.about-video-card{min-width:0;background:white;border:1px solid #dce5df;border-radius:16px;overflow:hidden}
+.about-video-cover{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;aspect-ratio:16/10;border:0;background:linear-gradient(145deg,#1a2d25,#45745d);color:white;text-decoration:none;cursor:pointer;font:inherit}
+.about-video-cover svg{width:42px;height:42px}
+.about-video-cover span{font-size:13px;font-weight:650}
+.about-video-caption{padding:14px}
+.about-video-caption small{color:#587365;font-size:12px}
+.about-video-caption h3{font-size:16px;margin:5px 0 0;line-height:1.3;overflow-wrap:anywhere}
+.about-empty{padding:24px;text-align:center;color:#566d61;border:1px dashed #bdcec5;border-radius:14px}
+.about-video-player{max-width:800px;margin:0 auto 18px;background:#101c16;color:white;border-radius:14px;overflow:hidden;scroll-margin-top:110px}
+.about-video-player iframe,.about-video-player video{display:block;width:100%;aspect-ratio:16/9;border:0;max-height:70vh;object-fit:contain}
+.about-admin-panel .field{min-width:0;margin-bottom:14px}
+.about-admin-add{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;align-items:end;gap:10px}
+.about-admin-add .field{margin:0}
+.about-admin-add .subtle-btn{min-height:42px}
+.about-admin-video{display:flex;flex-wrap:wrap;align-items:center;padding:12px 0;gap:6px;border-bottom:1px solid #dce5df}
+.about-admin-video>div{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+.about-admin-video small{display:block;color:#52685e}
+.about-admin-video button:disabled{opacity:.35;cursor:not-allowed}
+#aboutSaveStatus{min-height:1.3em;margin:14px 0}
+@media(max-width:760px){.about-page{padding:4px 0 20px}.about-intro{grid-template-columns:1fr}.about-portrait{min-height:0;aspect-ratio:4/3}.about-portrait img{object-position:center 24%}.about-bio{padding:22px}.about-media{margin-top:18px;padding:18px}.about-admin-add{grid-template-columns:minmax(0,1fr)}.about-contact .about-action{flex:1 1 150px}.about-video-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.about-video-cover span{font-size:11px}.about-video-caption{padding:10px}.about-video-caption h3{font-size:14px}}
+@media(max-width:360px){.about-video-grid{grid-template-columns:1fr}}

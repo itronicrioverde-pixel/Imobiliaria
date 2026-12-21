@@ -33,7 +33,7 @@ jobs:
       - name: Montar o site
         run: npm run build
       - name: Testar cálculos financeiros e catálogo
-        run: node --test scripts/test-finance.mjs scripts/test-launch-catalog.mjs
+        run: node --test scripts/test-finance.mjs scripts/test-launch-catalog.mjs scripts/test-marcus.cjs
       - name: Testar regras de segurança do banco
         timeout-minutes: 6
         run: |

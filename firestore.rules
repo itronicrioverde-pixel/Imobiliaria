@@ -160,9 +160,22 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+
+    // Rascunho identificado pelo assistente: privado, sem arquivos ou transcrição bruta.
+    match /marcusDrafts/{ownerId} {
+      allow read, delete: if isAdmin() && request.auth.uid == ownerId;
+      allow create, update: if isAdmin() && request.auth.uid == ownerId
+        && request.resource.data.keys().hasOnly(['payloadJson','updatedAt'])
+        && request.resource.data.keys().hasAll(['payloadJson','updatedAt'])
+        && request.resource.data.payloadJson is string
+        && request.resource.data.payloadJson.size() <= 12000
+        && request.resource.data.updatedAt == request.time;
+    }
+
     // Todo o resto fica fechado.
     match /{document=**} {
       allow read, write: if false;
     }
   }
 }
+

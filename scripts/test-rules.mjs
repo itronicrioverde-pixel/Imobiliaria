@@ -27,6 +27,17 @@ try {
     detailsJson: '{"city":"Rio Verde"}', consent: true, source: 'site-v51', createdAt: serverTimestamp(),
   };
 
+  console.log('Rascunhos privados do assistente:');
+  const draft={payloadJson:JSON.stringify({goal:'vender',fields:{type:'Apartamento'}}),updatedAt:serverTimestamp()};
+  await check('admin salva próprio rascunho',assertSucceeds(setDoc(doc(admin,'marcusDrafts','uid-admin'),draft)));
+  await check('admin recupera o próprio rascunho',assertSucceeds(getDoc(doc(admin,'marcusDrafts','uid-admin'))));
+  await check('visitante não lê rascunho',assertFails(getDoc(doc(visitor,'marcusDrafts','uid-admin'))));
+  await check('outro usuário não lê rascunho',assertFails(getDoc(doc(stranger,'marcusDrafts','uid-admin'))));
+  await check('visitante não grava rascunho',assertFails(setDoc(doc(visitor,'marcusDrafts','uid-admin'),draft)));
+  await check('admin não grava rascunho de outro UID',assertFails(setDoc(doc(admin,'marcusDrafts','uid-x'),draft)));
+  await check('rascunho rejeita arquivos ou campos extras',assertFails(setDoc(doc(admin,'marcusDrafts','uid-admin'),{...draft,attachment:'data:arquivo'})));
+  await check('admin apaga próprio rascunho',assertSucceeds(deleteDoc(doc(admin,'marcusDrafts','uid-admin'))));
+
   console.log('Cadastros (dados pessoais):');
   await check('visitante envia cadastro válido', assertSucceeds(setDoc(doc(visitor, 'incomingLeads', leadId), valid)));
   await check('visitante NÃO lê o cadastro', assertFails(getDoc(doc(visitor, 'incomingLeads', leadId))));
@@ -124,6 +135,10 @@ try {
   console.log('Configuração e materiais:');
   await check('visitante lê configuração', assertSucceeds(getDoc(doc(visitor, 'config', 'site'))));
   await check('visitante NÃO altera configuração', assertFails(setDoc(doc(visitor, 'config', 'site'), { x: 1 })));
+  const profile={bio:'Perfil de teste',instagram:'https://www.instagram.com/perfil_teste/',videos:[]};
+  await check('visitante NÃO edita perfil público',assertFails(setDoc(doc(visitor,'config','aboutProfile'),profile)));
+  await check('admin salva perfil público',assertSucceeds(setDoc(doc(admin,'config','aboutProfile'),profile)));
+  await check('visitante lê perfil público',assertSucceeds(getDoc(doc(visitor,'config','aboutProfile'))));
   await check('visitante NÃO envia material', assertFails(setDoc(doc(visitor, 'materials', 'm'), { pid: 'duo' })));
   await check('admin salva configuração', assertSucceeds(setDoc(doc(admin, 'config', 'site'), { projectVisibility: { duo: true } }, { merge: true })));
   await check('pasta desconhecida fica fechada', assertFails(getDocs(collection(admin, 'qualquerCoisa'))));

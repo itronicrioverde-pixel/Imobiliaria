@@ -60,6 +60,36 @@ export async function login(user, password) {
 
 export const logout = () => signOut(auth);
 
+// MARCUS local: só configurações e campos de rascunho usam o Firestore; não há API de IA.
+export async function loadMarcusPreferences(){
+  const snapshot=await getDoc(doc(db,'config','marcusLocal'));
+  const p=snapshot.exists()?snapshot.data():{};
+  return {enabled:p.enabled!==false,publicEnabled:p.publicEnabled===true};
+}
+export async function saveMarcusPreferences(p){
+  await auth.authStateReady();
+  if(auth.currentUser?.email!==ADMIN_EMAIL)throw Error('Acesso restrito.');
+  await setDoc(doc(db,'config','marcusLocal'),{enabled:p.enabled===true,publicEnabled:p.enabled===true&&p.publicEnabled===true});
+}
+export async function loadMarcusDraft(){
+  await auth.authStateReady();const user=auth.currentUser;
+  if(user?.email!==ADMIN_EMAIL)return null;
+  const snap=await getDoc(doc(db,'marcusDrafts',user.uid));
+  if(!snap.exists())return null;
+  try{return JSON.parse(snap.data().payloadJson);}catch{return null;}
+}
+export async function saveMarcusDraft(draft){
+  await auth.authStateReady();const user=auth.currentUser;
+  if(user?.email!==ADMIN_EMAIL)throw Error('Acesso restrito.');
+  const payloadJson=JSON.stringify(draft);
+  if(new TextEncoder().encode(payloadJson).length>12000)throw Error('Rascunho muito grande.');
+  await setDoc(doc(db,'marcusDrafts',user.uid),{payloadJson,updatedAt:serverTimestamp()});
+}
+export async function deleteMarcusDraft(){
+  await auth.authStateReady();const user=auth.currentUser;
+  if(user?.email!==ADMIN_EMAIL)throw Error('Acesso restrito.');
+  await deleteDoc(doc(db,'marcusDrafts',user.uid));
+}
 export function watchAdmin(callback) {
   return onAuthStateChanged(auth, user => callback(!!user && user.email === ADMIN_EMAIL));
 }
@@ -378,6 +408,20 @@ export async function deleteOffer(id) {
 
 /* ------------------ Configuração do site, materiais e fachada ------------------ */
 
+export async function loadAboutProfile() {
+  const snapshot=await getDoc(doc(db,'config','aboutProfile'));
+  return snapshot.exists()?snapshot.data():null;
+}
+export async function saveAboutProfile(profile) {
+  await setDoc(doc(db,'config','aboutProfile'),clean(profile));
+}
+
+// Consulta pequena e periódica: não relê todos os imóveis/fotos.
+export async function loadLaunchInventory(){
+  const snap=await getDoc(doc(db,'config','site'));
+  return snap.exists()?snap.data().projectInventory||{}:{};
+}
+
 export async function saveConfig(patch) {
   await setDoc(doc(db, 'config', 'site'), clean(patch), { merge: true });
 }
@@ -544,3 +588,4 @@ export async function saveFinanceDefaults(r){
   await assertFinanceAdmin();if(!validFinanceRate(r.rateBp)||!validFinanceRate(r.myBp)||((r.rateBp===null)!==(r.myBp===null)))throw Error('Taxas inválidas.');
   await setDoc(doc(db,'commercialFinanceSettings','default'),{rateBp:r.rateBp,myBp:r.myBp,updatedAt:serverTimestamp()});
 }
+

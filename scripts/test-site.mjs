@@ -58,6 +58,9 @@ try {
   const visitor = await newPage({ width: 390, height: 844 });
   await visitor.goto(BASE + '#inicio');
   await visitor.click('#inicio [data-flow="vender"]');
+  await visitor.locator('[data-intake-method="manual"]').waitFor({timeout:15000});
+  if(await visitor.locator('[data-intake-method="ai"]').isVisible())throw Error('Assistente experimental liberado ao público por padrão.');
+  await visitor.locator('[data-intake-method="voice"]').waitFor({timeout:15000});
   await visitor.click('[data-intake-method="manual"]');
   const f = '#wizardForm ';
   await visitor.selectOption(f + '[name=type]', 'Casa');
@@ -157,6 +160,82 @@ try {
   await admin.setViewportSize({width:1280,height:900});
   await shot(admin,'02-financeiro-comissoes');
   ok('financeiro: taxas, comissão líquida, captador, recebimento e consulta persistida');
+
+
+  // Perfil público: editar e salvar, recarregar no outro navegador e reproduzir por link.
+  await admin.click('[data-view="about"]');
+  await admin.locator('#aboutForm').waitFor();
+  await admin.fill('#aboutForm [name=instagram]','https://example.com/perfil');
+  await admin.click('#aboutForm [type=submit]');
+  await admin.locator('#aboutSaveStatus',{hasText:'Informe um @usuário'}).waitFor();
+  await admin.fill('#aboutForm [name=instagram]','@perfil_teste');
+  await admin.fill('#aboutForm [name=bio]','Apresentação de teste em Rio Verde.');
+  await admin.fill('#aboutVideoTitle','Tour de teste');
+  await admin.fill('#aboutVideoUrl','https://www.instagram.com/reel/TestReel01/');
+  await admin.click('#aboutVideoAdd');
+  await admin.fill('#aboutVideoTitle','Apresentação de teste');
+  await admin.fill('#aboutVideoUrl','https://youtu.be/abcdefghijk');
+  await admin.click('#aboutVideoAdd');
+  await admin.click('#aboutForm [type=submit]');
+  await admin.locator('#aboutSaveStatus',{hasText:'salvos no site'}).waitFor({timeout:20000});
+  await visitor.goto(BASE+'#sobre-mim');
+  await visitor.reload();
+  await visitor.locator('#aboutContent',{hasText:'Apresentação de teste em Rio Verde.'}).waitFor({timeout:20000});
+  await visitor.locator('.about-video-card',{hasText:'Tour de teste'}).waitFor();
+  if(await visitor.locator('.about-instagram').getAttribute('href')!=='https://www.instagram.com/perfil_teste/')throw Error('Instagram incorreto no perfil.');
+  if(await visitor.locator('.about-video-card').count()!==2)throw Error('Vídeos não gravados no perfil.');
+  if(await visitor.locator('#launches').isVisible())throw Error('Lançamentos aparecem na página Sobre mim.');
+  // Bloqueia a rede do iframe sintético, verificando a criação do player sem depender de terceiros.
+  await visitor.route('https://www.youtube-nocookie.com/**',route=>route.fulfill({contentType:'text/html',body:'<html><body>Vídeo de teste</body></html>'}));
+  await visitor.locator('[data-about-play]').click();
+  await visitor.locator('#aboutVideoPlayer iframe').waitFor();
+  for(const width of [320,390,1280]){
+    await visitor.setViewportSize({width,height:844});
+    const bounds=await visitor.locator('#aboutPage').evaluate(el=>({scroll:el.scrollWidth,client:el.clientWidth}));
+    if(bounds.scroll>bounds.client+1)throw Error('Página Sobre mim transborda: '+JSON.stringify(bounds));
+  }
+  await visitor.setViewportSize({width:390,height:844});
+  await shot(visitor,'02a-sobre-mim');
+  await visitor.goto(BASE+'#imoveis');
+  await admin.click('[data-view="all"]');
+  await admin.click('[data-view="about"]');
+  await admin.locator('#aboutForm').waitFor();
+  if(await admin.locator('.about-admin-video').count()!==2)throw Error('Perfil não recuperado ao reabrir painel.');
+  await admin.locator('[data-about-remove="0"]').click();
+  await admin.click('#aboutForm [type=submit]');
+  await admin.locator('#aboutSaveStatus',{hasText:'salvos no site'}).waitFor({timeout:20000});
+  const profile=await admin.evaluate(async()=>{const db=await backend();return db.loadAboutProfile();});
+  if(profile.videos.length!==1||profile.videos[0].title!=='Apresentação de teste')throw Error('Remoção não persistiu.');
+  ok('perfil Sobre mim: edição, Instagram, vídeos, persistência e navegação');
+
+
+  // MARCUS local: extração real sem modelo remoto, rascunho, revisão e desativação.
+  await admin.click('#adminMarcus');
+  await admin.locator('#marcusStatus',{hasText:'Assistente local disponível'}).waitFor({timeout:20000});
+  if(await admin.locator('#marcusSend').isEnabled())throw Error('Assistente aceitou dados sem autorização.');
+  if(await admin.locator('#marcusPublicEnabled').isChecked())throw Error('Assistente liberado ao público por padrão.');
+  await admin.check('#marcusConsent');
+  await admin.fill('#marcusInput','Quero vender apartamento; Empreendimento: Seven Europa; Bairro: Jardim Europa; Cidade: Rio Verde; ágio de 150 mil; saldo devedor: 230 mil; parcelas 46/180');
+  await admin.click('#marcusSend');
+  await admin.locator('#marcusStatus',{hasText:'Rascunho privado salvo'}).waitFor({timeout:20000});
+  if(!(await admin.locator('#marcusFields').textContent()).includes('Seven Europa'))throw Error('Assistente não identificou empreendimento.');
+  await admin.click('#marcusReview');
+  await admin.locator('#wizardForm').waitFor();
+  if(await admin.locator(f+'[name=development]').inputValue()!=='Seven Europa')throw Error('Assistente não transferiu empreendimento.');
+  if(await admin.locator(f+'[name=financial]').inputValue()!=='Ágio / cessão de direitos')throw Error('Assistente não transferiu ágio.');
+  if(await admin.locator(f+'[name=installmentTotal]').inputValue()!=='180')throw Error('Assistente não transferiu total de parcelas.');
+  if(await admin.locator(f+'[name=consent]').isChecked()||await admin.locator(f+'[name=publicConsent]').isChecked())throw Error('Assistente marcou autorização indevidamente.');
+  await admin.locator('#wizard [data-close=flow]').click();
+  await admin.click('#adminMarcus');
+  await admin.locator('#marcusStatus',{hasText:'Assistente local disponível'}).waitFor({timeout:20000});
+  await admin.locator('#marcusMessages',{hasText:'Retomei seu rascunho privado'}).waitFor();
+  await admin.uncheck('#marcusEnabled');
+  await admin.locator('#marcusStatus',{hasText:'Assistente desativado'}).waitFor();
+  if(await admin.locator('#marcusSend').isEnabled())throw Error('Assistente ativo após desligar.');
+  await admin.check('#marcusEnabled');
+  await admin.locator('#marcusStatus',{hasText:'Assistente disponível no modo local'}).waitFor();
+  await admin.click('#marcusClose');
+  ok('assistente local: extração, rascunho privado, revisão manual e controle de desativação');
 
   // Caixa de entrada: novos cadastros públicos são alertas persistentes até o atendimento.
   await admin.click('[data-view="dashboard"]');
