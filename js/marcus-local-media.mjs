@@ -1,4 +1,4 @@
-import {MIME,MAX_BYTES,MAX_FILES} from './marcus-local-core.mjs';
+import {MIME,MAX_BYTES,MAX_FILES,MAX_SMALL_BYTES} from './marcus-local-core.mjs';
 
 let modelWorker=null,requests=new Map(),counter=0,ready=false;
 export function releaseLocalModel(){
@@ -62,24 +62,34 @@ async function readPdf(blob,progress){
  if(!pdfjs){pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.mjs');pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.worker.mjs';}
  const bytes=new Uint8Array(await blob.arrayBuffer());
  const doc=await pdfjs.getDocument({data:bytes,isEvalSupported:false,disableFontFace:true,useSystemFonts:true,enableXfa:false}).promise;
- const pageLimit=Math.min(5,doc.numPages);let texts=[];
+ const pageLimit=Math.min(80,doc.numPages);const texts=[],unreadable=[];let totalChars=0;
+ // Processa todas as páginas até o limite explícito, sempre permitindo resultados parciais.
+ // Um PDF longo pode exigir OCR local; não mantém canvases em memória entre páginas.
  try{
   for(let i=1;i<=pageLimit;i++){
-   progress('Lendo página '+i+' de '+pageLimit+'…');
-   const page=await doc.getPage(i),tc=await page.getTextContent();
-   let text=tc.items.map(x=>typeof x.str==='string'?x.str+(x.hasEOL?'\n':' '):'').join('').trim();
-   if(text.length<25){
-    const raw=page.getViewport({scale:1}),scale=Math.min(2,2200/Math.max(raw.width,raw.height)),viewport=page.getViewport({scale});
-    const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-    await page.render({canvasContext:canvas.getContext('2d'),canvas,viewport}).promise;
-    const image=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-    if(!image)throw Error('Não consegui renderizar a página.');
-    text=await readImage(image,progress);
-    canvas.width=1;canvas.height=1;
-   }
-   texts.push(text);page.cleanup();
+   progress('Lendo página '+i+' de '+pageLimit+'…');let page=null,canvas=null;
+   try{
+    page=await doc.getPage(i);const tc=await page.getTextContent();
+    let text=tc.items.map(x=>typeof x.str==='string'?x.str+(x.hasEOL?'\n':' '):'').join('').trim();
+    if(text.length<40){
+     const raw=page.getViewport({scale:1}),scale=Math.min(2,1800/Math.max(raw.width,raw.height)),viewport=page.getViewport({scale});
+     canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+     await page.render({canvasContext:canvas.getContext('2d'),canvas,viewport}).promise;
+     const image=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+     if(!image)throw Error('Não consegui renderizar a página.');
+     try{const ocr=await readImage(image,progress);if(ocr.length>text.length)text=ocr;}catch{if(text.length<3)throw Error('Página sem texto legível.');}
+    }
+    if(!text.trim()){unreadable.push(i);continue;}
+    if(totalChars+text.length>250000){unreadable.push(i);continue;}
+    texts.push(text);totalChars+=text.length;
+   }catch{unreadable.push(i);}
+   finally{page?.cleanup();if(canvas){canvas.width=1;canvas.height=1;}}
   }
-  return {text:texts.join('\n'),warning:doc.numPages>pageLimit?'PDF: analisei as 5 primeiras páginas. Envie as demais separadamente.':''};
+  const warnings=[];
+  if(doc.numPages>pageLimit)warnings.push('PDF: limite de 80 páginas; envie as restantes separadamente.');
+  if(unreadable.length)warnings.push('Páginas sem texto extraído: '+unreadable.join(', ')+'. Confira o material original.');
+  if(!texts.length)throw Error('Nenhuma página legível. Tente uma versão com texto selecionável ou fotos nítidas.');
+  return {text:texts.join('\n'),warning:warnings.join(' '),pages:pageLimit,readable:pageLimit-unreadable.length};
  }finally{await doc.destroy();}
 }
 async function readAudio(blob,progress){
@@ -99,16 +109,18 @@ async function readAudio(blob,progress){
 }
 export async function readMaterials(files,progress=()=>{}){
  if(!Array.isArray(files)||files.length>MAX_FILES)throw Error('Envie até três arquivos por mensagem.');
- let total=0;const parts=[],warnings=[],failed=[];
+ let total=0;const materials=[],warnings=[],failed=[];
  for(const f of files){
   const mime=String(f.type||'').split(';')[0].toLowerCase();total+=f.size;
-  if(!MIME.has(mime)||!f.size||total>MAX_BYTES)throw Error('Arquivo inválido ou limite de 6 MB excedido.');
+  if(!MIME.has(mime)||!f.size||total>MAX_BYTES||(mime!=='application/pdf'&&f.size>MAX_SMALL_BYTES))throw Error('Arquivo inválido ou limite de tamanho excedido.');
   progress('Lendo '+f.name+' localmente…');
   try{
-   if(mime==='application/pdf'){const r=await readPdf(f,progress);parts.push(r.text);if(r.warning)warnings.push(r.warning);}
-   else if(mime.startsWith('image/'))parts.push(await readImage(f,progress));
-   else if(mime.startsWith('audio/'))parts.push(await readAudio(f,progress));
+   let result;
+   if(mime==='application/pdf'){result=await readPdf(f,progress);if(result.warning)warnings.push(f.name+': '+result.warning);}
+   else if(mime.startsWith('image/'))result={text:await readImage(f,progress)};
+   else if(mime.startsWith('audio/'))result={text:await readAudio(f,progress)};
+   if(result?.text)materials.push({name:f.name,mime,...result});
   }catch(e){failed.push({name:f.name,error:e.message||'Não foi possível ler este arquivo.',file:f});}
  }
- return {text:parts.filter(Boolean).join('\n\n'),warnings,failed};
+ return {text:materials.map(m=>m.text).join('\n\n'),materials,warnings,failed};
 }
