@@ -1,9 +1,16 @@
-import {brl,inputDecimal,parseBR,legacyCents,captureValue,emptyFinance,calculateDeal,validateFinance,rowsFrom,financeSummary,currentMonth,closedStatus,dateValid,MAX_PAYMENTS} from './finance-core.mjs';
+import {brl,inputDecimal,parseBR,legacyCents,captureValue,emptyFinance,calculateDeal,validateFinance,rowsFrom,financeSummary,currentMonth,closedStatus,dateValid,MAX_PAYMENTS,projectionDefaults,applyCommissionPreset,matchingCommissionPreset} from './finance-core.mjs';
 
 let ctx=null,cache=null,defaults=null,loading=false,error='',generation=0,month=currentMonth(),filter='all',search='';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const active=()=>ctx?.isAdmin()&&ctx.isActive()&&ctx.container.isConnected;
 const money=c=>brl(c);
+const presetOptions=[
+ ['propria','Captação própria','50% imobiliária · 50% vendedor'],
+ ['captador40','Terceiros — captador 40%','50% imobiliária · 20% captador · 30% vendedor'],
+ ['captador60','Terceiros — captador 60%','50% imobiliária · 30% captador · 20% vendedor']
+];
+const presetCards=()=>'<div class="finance-presets" role="group" aria-label="Regra de comissão">'+presetOptions.map(([key,label,detail])=>'<button type="button" class="finance-preset" data-fin-preset="'+key+'" aria-pressed="false"><b>'+esc(label)+'</b><small>'+esc(detail)+'</small></button>').join('')+'</div>';
+
 const recordLabel=r=>[r.name,r.development||r.type,r.district||r.city].filter(Boolean).join(' · ');
 const statusLabel=r=>r.f?.stage==='cancelada'?'Cancelada':r.f?.stage==='contratada'?(r.paid>0?(r.due===0?'Recebida':'Recebida parcialmente'):'Contratada'):r.f?'Estimativa':'Não calculada';
 const isOpen=r=>!closedStatus(r.lead.status)&&r.f?.stage!=='cancelada';
@@ -28,6 +35,7 @@ function render(){
  const root=ctx.container;
  if(!cache){root.innerHTML='<section class="panel finance-panel"><div class="panel-head"><h2>Financeiro comercial</h2></div><p class="check-note" role="status">'+esc(error||'Carregando seus dados privados…')+'</p>'+(error?'<button class="subtle-btn" id="finance-refresh">Tentar novamente</button>':'')+'</section>';root.querySelector('#finance-refresh')?.addEventListener('click',refresh);return;}
  const pres=ctx.getPreCaptures?.()||[],preTotal=pres.reduce((sum,r)=>sum+(legacyCents(r.value)||0),0);
+ const activeRates=projectionDefaults(defaults);
  const summary=financeSummary(getRows(),month),target=2000000,progress=Math.min(100,Math.max(0,Math.round(summary.paidMonth/target*100))),monthLabel=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T12:00:00Z'));
  root.innerHTML=`
  <section class="finance-hero panel"><div class="finance-head"><div><h2>Financeiro comercial</h2><p>Carteira, negócios, comissões e repasses. Somente você no administrador.</p></div><div class="finance-top-actions"><button class="subtle-btn" id="finance-export" type="button">Exportar CSV</button><button class="subtle-btn" id="finance-backup" type="button">Backup financeiro</button><button class="subtle-btn" id="finance-refresh" ${loading?'disabled':''}>${loading?'Atualizando…':'Atualizar dados'}</button></div></div>
@@ -42,8 +50,8 @@ function render(){
  ${tile('Histórico captado (informado)',money(summary.historyAsking),'Inclui captações concluídas; exclui arquivadas')}
  ${tile('Pré-captações (indicativo)',money(preTotal),pres.length+' registros ainda não convertidos · fora da carteira ativa')}
  </div><p class="finance-note">${summary.partialCount} imóvel(is) com valor parcial/situação financeira a confirmar; ${summary.missingCount} sem valor. Não somamos orçamentos de compradores como imóveis captados. VGV de ágio com saldo conhecido = ágio + saldo, sem presumir correções futuras.</p></section>
- <section class="finance-group"><h3>Comissões e repasses</h3><section class="panel finance-defaults"><div class="finance-head"><div><h3>Taxas padrão para projeção</h3><p>Opcional. Aplica às captações com VGV conhecido sem comissão individual; inicialmente sem captador ou despesas. Não cria contratos.</p></div></div><form id="finance-default-form" class="finance-fields">${decField('fin-default-rate','Comissão total da imobiliária (%)',defaults?.rateBp??null)}${decField('fin-default-my','Minha parte sobre a comissão (%)',defaults?.myBp??null)}<button class="subtle-btn" type="submit" id="finance-save-defaults">Salvar taxas padrão</button><button class="subtle-btn" type="button" id="finance-clear-defaults">Desativar padrão</button><p class="finance-note" id="finance-default-status" role="status"></p></form></section><div class="finance-grid">
- ${tile('Comissão bruta possível',money(summary.estimatedGross),summary.estimatedCount+' estimativas · '+summary.estimatedAutoCount+' pelo padrão')}
+ <section class="finance-group"><h3>Comissões e repasses</h3><section class="panel finance-defaults"><div class="finance-head"><div><h3>Taxas padrão para projeção</h3><p>Regra inicial: 5% do imóvel, 50% da comissão para a imobiliária e 50% para os corretores. As projeções sem cálculo individual presumem captação própria, sem repasse ou despesas; confirme a origem em cada negócio. Não cria contratos.</p></div></div><form id="finance-default-form" class="finance-fields">${decField('fin-default-rate','Comissão total da imobiliária (%)',activeRates.rateBp)}${decField('fin-default-my','Parcela dos corretores sobre a comissão (%)',activeRates.myBp)}<button class="subtle-btn" type="submit" id="finance-save-defaults">Salvar taxas padrão</button><button class="subtle-btn" type="button" id="finance-clear-defaults">Desativar padrão</button><p class="finance-note" id="finance-default-status" role="status"></p></form></section><div class="finance-grid">
+ ${tile('Comissão bruta possível',money(summary.estimatedGross),summary.estimatedCount+' estimativas · '+summary.estimatedAutoCount+' pelo padrão sem captador')}
  ${tile('Minha comissão líquida possível',money(summary.estimatedNet),summary.unsplitCount+' estimativas sem divisão completa','attention')}
  ${tile('Comissão bruta contratada',money(summary.contractGross),'Comissão total de contratos')}
  ${tile('Minha comissão líquida contratada',money(summary.contractNet),'Após captador e despesas informadas')}
@@ -82,7 +90,7 @@ function exportFinance(type){
   const fields=['Cadastro','Empreendimento','Situação CRM','Situação financeira','Captado informado','Valor integral conhecido','Proposta','Fechado','Comissão bruta','Parcela imobiliária','Minha parte bruta','Captador','Outras despesas','Minha comissão líquida','Recebido','A receber'];
   const cell=v=>'"'+String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')+'"';
   const dec=n=>n==null?'':new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false}).format(n/100);
-  const records=rows.filter(r=>r.f||r.lead.goal==='vender').map(r=>[r.lead.name,r.lead.development||r.lead.type,r.lead.status,r.automatic?'Estimativa padrão':statusLabel(r),dec(r.capture.asking),dec(r.capture.full),dec(r.f?.proposalCents),dec(r.f?.stage==='contratada'?r.f.closedCents:null),dec(r.gross),dec(r.brokerage),dec(r.mine),dec(r.captor),dec(r.f?r.expense:null),dec(r.net),dec(r.f?r.paid:null),dec(r.due)]);
+  const records=rows.filter(r=>r.f||r.lead.goal==='vender').map(r=>[r.lead.name,r.lead.development||r.lead.type,r.lead.status,r.automatic?'Estimativa padrão (sem captador)':statusLabel(r),dec(r.capture.asking),dec(r.capture.full),dec(r.f?.proposalCents),dec(r.f?.stage==='contratada'?r.f.closedCents:null),dec(r.gross),dec(r.brokerage),dec(r.mine),dec(r.captor),dec(r.f?r.expense:null),dec(r.net),dec(r.f?r.paid:null),dec(r.due)]);
   body='\ufeff'+fields.map(cell).join(';')+'\r\n'+records.map(r=>r.map(cell).join(';')).join('\r\n');
   name='financeiro-imob.csv';mime='text/csv;charset=utf-8';
  }
@@ -105,7 +113,7 @@ function renderList(){
  if(!rows.length){list.innerHTML='<div class="empty">Nenhum negócio neste filtro.</div>';return;}
  list.innerHTML='<div class="table-wrap"><table class="finance-table lead-table"><thead><tr><th>Cadastro / negócio</th><th>Valor captado</th><th>Proposta / fechado</th><th>Comissão bruta</th><th>Repasse captador</th><th>Minha líquida</th><th>Recebido</th><th></th></tr></thead><tbody>'+rows.map(r=>{
  const capture=r.capture.asking;
- return '<tr><td><b>'+esc(r.lead.name||'Sem nome')+'</b><small>'+esc([r.lead.development||r.lead.type,r.lead.district||r.lead.city].filter(Boolean).join(' · '))+'</small><span class="finance-tag">'+esc((r.automatic?'Estimativa padrão':statusLabel(r))+' · '+(r.lead.orphan?'Cadastro removido':r.lead.status||''))+'</span></td><td data-label="Captado">'+esc(money(capture))+'</td><td data-label="Proposta / fechado">'+esc(money(r.f?.stage==='contratada'?r.f.closedCents:r.f?.proposalCents))+'</td><td data-label="Bruta">'+esc(money(r.f?r.gross:null))+'</td><td data-label="Captador">'+esc(money(r.f?r.captor:null))+'</td><td data-label="Minha líquida">'+esc(money(r.f?r.net:null))+'</td><td data-label="Recebido">'+esc(money(r.f?r.paid:null))+'</td><td><button class="subtle-btn finance-edit" type="button" data-finance-id="'+esc(r.lead.id)+'">'+(r.f&&!r.automatic?'Editar':'Calcular')+'</button></td></tr>';
+ return '<tr><td><b>'+esc(r.lead.name||'Sem nome')+'</b><small>'+esc([r.lead.development||r.lead.type,r.lead.district||r.lead.city].filter(Boolean).join(' · '))+'</small><span class="finance-tag">'+esc((r.automatic?'Estimativa padrão (sem captador)':statusLabel(r))+' · '+(r.lead.orphan?'Cadastro removido':r.lead.status||''))+'</span></td><td data-label="Captado">'+esc(money(capture))+'</td><td data-label="Proposta / fechado">'+esc(money(r.f?.stage==='contratada'?r.f.closedCents:r.f?.proposalCents))+'</td><td data-label="Bruta">'+esc(money(r.f?r.gross:null))+'</td><td data-label="Captador">'+esc(money(r.f?r.captor:null))+'</td><td data-label="Minha líquida">'+esc(money(r.f?r.net:null))+'</td><td data-label="Recebido">'+esc(money(r.f?r.paid:null))+'</td><td><button class="subtle-btn finance-edit" type="button" data-finance-id="'+esc(r.lead.id)+'">'+(r.f&&!r.automatic?'Editar':'Calcular')+'</button></td></tr>';
  }).join('')+'</tbody></table></div>';
  list.querySelectorAll('[data-finance-id]').forEach(b=>b.onclick=()=>openEditor(b.dataset.financeId));
 }
@@ -114,7 +122,7 @@ const dateField=(id,label,value)=>'<label class="finance-field"><span>'+esc(labe
 function openEditor(id){
  if(!active())return;
  const row=getRows().find(r=>r.lead.id===id);if(!row)return;
- const lead=row.lead,base=row.f||emptyFinance(recordLabel(lead)),defaults=emptyFinance(recordLabel(lead)),f=Object.fromEntries(Object.keys(defaults).map(k=>[k,base[k]===undefined?defaults[k]:base[k]]));f.label=recordLabel(lead).slice(0,180);
+ const lead=row.lead,blank=emptyFinance(recordLabel(lead)),base=row.f||(legacyCents(lead.commission)>0?blank:{...blank,...projectionDefaults(defaults)}),f=Object.fromEntries(Object.keys(blank).map(k=>[k,base[k]===undefined?blank[k]:base[k]]));f.label=recordLabel(lead).slice(0,180);
  f.payments=(base.payments||[]).map(p=>({...p}));let busy=false;
  let dialog=document.querySelector('#financeEditDialog');if(!dialog){dialog=document.createElement('dialog');dialog.id='financeEditDialog';dialog.className='finance-dialog';document.body.append(dialog);}
  dialog.innerHTML=`<div class="finance-dialog-head"><div><small>Financeiro privado</small><h2>Comissão do negócio</h2><p>${esc(recordLabel(lead))}</p></div><button type="button" class="close-round" id="fin-close" aria-label="Fechar">×</button></div>
@@ -122,7 +130,7 @@ function openEditor(id){
  <h3>Negociação</h3><div class="finance-fields"><label class="finance-field"><span>Situação</span><select id="fin-stage"><option value="estimativa">Estimativa</option><option value="contratada">Contratada</option><option value="cancelada">Cancelada</option></select></label>${decField('fin-proposal','Valor da proposta (R$)',f.proposalCents,'Informe apenas uma proposta real.')}${decField('fin-closed','Valor fechado (R$)',f.closedCents,'Obrigatório ao contratar.')}${dateField('fin-contract','Data do contrato',f.contractDate)}</div>
  <p class="finance-note">Valor integral da captação: ${esc(money(captureValue(lead).full))}. Se estiver faltando, informe o valor da proposta. Não usamos orçamento de comprador como preço automaticamente.</p>
  ${!row.f&&legacyCents(lead.commission)>0?'<p class="finance-warning">Comissão potencial antiga informada: '+esc(money(legacyCents(lead.commission)))+'. Confirme se era valor bruto ou sua parte antes de preencher.</p>':''}
- <h3>Cálculo da comissão</h3><div class="finance-fields"><label class="finance-field"><span>Forma da comissão total</span><select id="fin-mode"><option value="rate">Percentual sobre o negócio</option><option value="fixed">Valor fixo em reais</option></select></label>${decField('fin-rate','Comissão total da imobiliária (%)',f.rateBp)}${decField('fin-fixed','Comissão total fixa (R$)',f.fixedGrossCents)}${decField('fin-my','Minha participação na comissão (%)',f.myBp,'Percentual recebido da comissão total.')}${decField('fin-captor','Captador (% da minha parte)',f.captorBp,'Zero se não houver captador.')}<label class="finance-field"><span>Nome do captador adicional</span><input id="fin-captor-name" maxlength="100" value="${esc(f.captorName)}"></label>${decField('fin-expenses','Outros descontos/despesas (R$)',f.expensesCents,'Opcional; zero se não houver.')}</div>
+ <h3>Cálculo da comissão</h3><p class="finance-note">Escolha a divisão da comissão total de 5%. O percentual de 40% ou 60% do captador incide na metade dos corretores. Você pode ajustar cada negócio.</p>${presetCards()}<p class="finance-note" id="fin-preset-status" aria-live="polite"></p><div class="finance-fields"><label class="finance-field"><span>Forma da comissão total</span><select id="fin-mode"><option value="rate">Percentual sobre o negócio</option><option value="fixed">Valor fixo em reais</option></select></label>${decField('fin-rate','Comissão total da imobiliária (%)',f.rateBp)}${decField('fin-fixed','Comissão total fixa (R$)',f.fixedGrossCents)}${decField('fin-my','Parcela dos corretores (%)',f.myBp,'Percentual da comissão total destinado ao vendedor e ao captador.')}${decField('fin-captor','Captador (% da parcela dos corretores)',f.captorBp,'O restante pertence a você. Zero se a captação for própria.')}<label class="finance-field"><span>Nome do captador adicional</span><input id="fin-captor-name" maxlength="100" value="${esc(f.captorName)}"></label>${decField('fin-expenses','Outros descontos/despesas (R$)',f.expensesCents,'Opcional; zero se não houver.')}</div>
  <div class="finance-breakdown" id="fin-breakdown" aria-live="polite"></div>
  <h3>Recebimentos da minha comissão</h3><p class="finance-note">Registre cada pagamento efetivamente recebido. Isso alimenta o saldo a receber e a meta mensal.</p><div id="fin-payments"></div>
  <div class="finance-fields">${dateField('fin-payment-date','Data do recebimento','')}${decField('fin-payment-amount','Valor recebido (R$)',null)}<button class="subtle-btn" id="fin-add-payment" type="button">+ Adicionar recebimento</button></div>
@@ -140,8 +148,12 @@ function openEditor(id){
  }
  function preview(){
   const mode=get('fin-mode').value;get('fin-rate').closest('label').hidden=mode!=='rate';get('fin-fixed').closest('label').hidden=mode!=='fixed';
-  const draft=read(),d=calculateDeal(lead,draft);
-  const vals=[['Base de cálculo',d.base],['Comissão bruta da imobiliária',d.gross],['Parcela da imobiliária',d.brokerage],['Minha parte antes do captador',d.mine],['Repasse do captador',d.captor],['Outros descontos/despesas',d.expense],['Minha comissão líquida',d.net],['Recebido',d.paid],['A receber',d.due]];
+  const draft=read(),d=calculateDeal(lead,draft),preset=matchingCommissionPreset(draft);
+  dialog.querySelectorAll('[data-fin-preset]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.finPreset===preset)));
+  const selected=presetOptions.find(([key])=>key===preset);
+  get('fin-preset-status').textContent=selected?'Regra aplicada: '+selected[1]+'.':'Divisão personalizada.';
+
+  const vals=[['Base de cálculo',d.base],['Comissão bruta da imobiliária',d.gross],['Parcela da imobiliária',d.brokerage],['Parcela dos corretores antes do repasse',d.mine],['Repasse do captador',d.captor],['Outros descontos/despesas',d.expense],['Minha comissão líquida',d.net],['Recebido',d.paid],['A receber',d.due]];
   get('fin-breakdown').innerHTML=vals.map(([l,v])=>'<div '+(l==='Minha comissão líquida'?'class="finance-net"':'')+'><span>'+esc(l)+'</span><strong>'+esc(money(Number.isFinite(v)?v:null))+'</strong></div>').join('');
  }
  function renderPayments(){
@@ -158,6 +170,12 @@ function openEditor(id){
   const issue=validateFinance(draft,lead);if(issue){showError(issue);return;}
   f.payments=draft.payments;get('fin-payment-date').value='';get('fin-payment-amount').value='';showError('');renderPayments();
  };
+ dialog.querySelectorAll('[data-fin-preset]').forEach(b=>b.onclick=()=>{
+  if(busy)return;
+  const preset=applyCommissionPreset(read(),b.dataset.finPreset);
+  get('fin-mode').value='rate';get('fin-rate').value=inputDecimal(preset.rateBp);get('fin-my').value=inputDecimal(preset.myBp);get('fin-captor').value=inputDecimal(preset.captorBp);get('fin-fixed').value='';get('fin-captor-name').value=preset.captorName;
+  showError('');preview();
+ });
  get('finance-form').addEventListener('input',()=>{showError('');preview();});
  get('finance-form').onsubmit=async e=>{
   e.preventDefault();if(busy||!ctx?.isAdmin())return;
@@ -170,3 +188,4 @@ function openEditor(id){
  };
  renderPayments();dialog.showModal();
 }
+

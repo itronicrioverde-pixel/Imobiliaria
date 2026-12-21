@@ -114,6 +114,7 @@ try {
   // Financeiro privado: projeção padrão, cálculo do repasse, recebimento e persistência.
   await admin.click('#adminNav [data-view="finance"]');
   await admin.locator('.finance-hero').waitFor({timeout:20000});
+  if(await admin.inputValue('#fin-default-rate')!=='5,00'||await admin.inputValue('#fin-default-my')!=='50,00')throw Error('Regra padrão inicial incorreta');
   await admin.fill('#fin-default-rate','6');
   await admin.fill('#fin-default-my','40');
   await admin.click('#finance-save-defaults');
@@ -121,6 +122,13 @@ try {
   const finRow=admin.locator('#finance-list tr',{hasText:'Fulano Proprietario Teste'});
   await finRow.locator('[data-finance-id]').click();
   await admin.locator('#financeEditDialog').waitFor();
+  await admin.fill('#fin-proposal','1000000');
+  await admin.click('[data-fin-preset="propria"]');
+  await admin.locator('#fin-breakdown .finance-net',{hasText:'25.000,00'}).waitFor();
+  await admin.click('[data-fin-preset="captador40"]');
+  await admin.locator('#fin-breakdown .finance-net',{hasText:'15.000,00'}).waitFor();
+  await admin.click('[data-fin-preset="captador60"]');
+  await admin.locator('#fin-breakdown .finance-net',{hasText:'10.000,00'}).waitFor();
   await admin.selectOption('#fin-stage','contratada');
   await admin.fill('#fin-proposal','500000');
   await admin.fill('#fin-closed','500000');
@@ -722,3 +730,4 @@ try {
   await browser.close();
   server.close();
 }
+

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseBR,captureValue,emptyFinance,calculateDeal,validateFinance,rowsFrom,financeSummary,dateValid} from '../js/finance-core.mjs';
+import {parseBR,captureValue,emptyFinance,calculateDeal,validateFinance,rowsFrom,financeSummary,dateValid,projectionDefaults,applyCommissionPreset,matchingCommissionPreset} from '../js/finance-core.mjs';
 const casa={id:'casa',goal:'vender',financial:'Quitado',value:'500000',status:'Em negociação',name:'Teste'};
 const contract={...emptyFinance('Teste'),stage:'contratada',proposalCents:50000000,closedCents:50000000,rateBp:600,myBp:4000,captorBp:2500,captorName:'Captador Teste',expensesCents:50000,contractDate:'2026-12-01',payments:[{id:'r1',date:'2026-12-15',amountCents:300000}]};
 test('comissão total → minha participação → captador descontado da minha parte',()=>{
@@ -45,4 +45,29 @@ test('pagamentos em meses diferentes e cancelamentos, sem contar duas vezes',()=
 });
 test('contrato permanece no financeiro mesmo quando cadastro original é removido',()=>{
  const rows=rowsFrom([],new Map([['orphan',contract]]));assert.equal(rows[0].lead.orphan,true);assert.equal(financeSummary(rows,'2026-12').paid,300000);
+});
+
+
+test('regra padrão de captação própria: 5% com 2,5% para cada parte',()=>{
+ const record=applyCommissionPreset({...emptyFinance(),proposalCents:100000000},'propria');
+ const d=calculateDeal(casa,record);
+ assert.deepEqual([d.gross,d.brokerage,d.captor,d.net],[5000000,2500000,0,2500000]);
+ assert.equal(matchingCommissionPreset(record),'propria');
+ const automatic=rowsFrom([casa],new Map())[0];
+ assert.equal(automatic.automatic,true);assert.equal(automatic.net,1250000);
+ assert.equal(rowsFrom([casa],new Map(),{rateBp:null,myBp:null})[0].f,null);
+ assert.deepEqual(projectionDefaults(null),{rateBp:500,myBp:5000});
+});
+test('captação de terceiros: simulação de R$ 50 mil de comissão com ambas as divisões',()=>{
+ const initial={...emptyFinance(),proposalCents:100000000,captorName:'Captador'};
+ const main=applyCommissionPreset(initial,'captador40');
+ assert.deepEqual([calculateDeal(casa,main).gross,calculateDeal(casa,main).brokerage,calculateDeal(casa,main).captor,calculateDeal(casa,main).net],[5000000,2500000,1000000,1500000]);
+ assert.equal(matchingCommissionPreset(main),'captador40');
+ assert.equal(validateFinance(main,casa),'');
+ const alternate=applyCommissionPreset(initial,'captador60');
+ const d=calculateDeal(casa,alternate);
+ assert.deepEqual([d.gross,d.brokerage,d.captor,d.net],[5000000,2500000,1500000,1000000]);
+ assert.equal(matchingCommissionPreset(alternate),'captador60');
+ assert.equal(matchingCommissionPreset({...alternate,rateBp:450}),null);
+ assert.equal(applyCommissionPreset(alternate,'propria').captorName,'');
 });

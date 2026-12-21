@@ -1,5 +1,21 @@
 // Cálculo em centavos; percentuais em pontos-base (100% = 10000).
 export const MAX_CENTS=1000000000000, MAX_PAYMENTS=100;
+// Regra comercial: 5% de comissão total, dividida igualmente entre imobiliária e corretores.
+export const DEFAULT_COMMISSION=Object.freeze({rateBp:500,myBp:5000});
+export const COMMISSION_PRESETS=Object.freeze({
+ propria:Object.freeze({...DEFAULT_COMMISSION,captorBp:0}),
+ captador40:Object.freeze({...DEFAULT_COMMISSION,captorBp:4000}),
+ captador60:Object.freeze({...DEFAULT_COMMISSION,captorBp:6000})
+});
+export function projectionDefaults(saved=null){return saved??DEFAULT_COMMISSION;}
+export function applyCommissionPreset(record,key){
+ const preset=COMMISSION_PRESETS[key];if(!preset)return {...record};
+ return {...record,...preset,fixedGrossCents:null,captorName:preset.captorBp===0?'':record.captorName||''};
+}
+export function matchingCommissionPreset(record){
+ if(record.fixedGrossCents!=null)return null;
+ return Object.keys(COMMISSION_PRESETS).find(key=>['rateBp','myBp','captorBp'].every(k=>record[k]===COMMISSION_PRESETS[key][k]))||null;
+}
 const int=(v,max=MAX_CENTS)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
 const present=v=>v!==null&&v!==undefined&&v!=='';
 export function parseBR(raw,percent=false){
@@ -80,6 +96,7 @@ export function validateFinance(f,lead){
  return '';
 }
 export function rowsFrom(records,financeMap,defaults=null){
+ defaults=projectionDefaults(defaults);
  const map=financeMap instanceof Map?financeMap:new Map(Object.entries(financeMap||{}));
  const leads=new Map((records||[]).filter(r=>r&&r.id).map(r=>[r.id,r]));
  for(const [id,f] of map)if(!leads.has(id))leads.set(id,{id,name:f.label||'Cadastro removido',goal:'atendimento',status:'Arquivado',orphan:true});
@@ -115,3 +132,4 @@ export function financeSummary(rows,month=currentMonth()){
  }
  return out;
 }
+
