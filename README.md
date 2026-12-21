@@ -80,3 +80,6 @@ Manual (com Node.js e Firebase CLI): `npm ci && npm run build && npm run deploy`
 - Quando o showroom estiver aberto, uma leitura pequena da configuração do próprio site pode atualizar a tabela a cada duas horas. Isso não consulta diretamente o estoque da incorporadora.
 
 - Brezza: informações complementares de anúncios fornecidas em 20/12/2026 (valores entre R$ 390.990 e R$ 395.990, parcelas a partir de R$ 1.847, saldo em até 70 meses após entrega e previsão setembro/2029) aparecem somente como referências de conferência no painel administrativo. Nenhuma marca, anúncio ou link de outras imobiliárias foi publicado; não são condições comerciais vigentes.
+
+## Mapa de cores
+- Duo Haus: verdes indicam unidades liberadas na tabela de 05/12/2026 até que uma tabela mais recente seja cadastrada. A planta permite listar os finais por pavimento; unidades ausentes da tabela ficam cinza e sua numeração comercial é a confirmar. Nunca inferir venda ou reserva a partir de ausência da tabela. Vermelho vendido; laranja reservado ou em negociação, apenas segundo dados confirmados. Editor administrativo por pavimento/unidade atualiza o CSV de rascunho, depois o corretor confirma fonte e data para publicação. As cores permanecem como última referência quando vencem duas horas, com aviso de atualização pendente e preço sob consulta.

@@ -743,3 +743,17 @@ html{scroll-behavior:auto}
 #srUnits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 #srUnits .catalog-unit{width:100%;min-width:0;min-height:44px;padding:8px 4px;color:#fff}
 @media(max-width:440px){#srUnits{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}#srUnits .catalog-unit{font-size:13px;min-height:42px}}
+
+/* Cores de estoque: números e situações ficam legíveis em fundo sólido. */
+.catalog-state-reservado{background:#a95d13}
+.catalog-unit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:8px 5px;color:#fff}
+.duo-unit-number{font-size:18px;line-height:1.15;font-weight:750}
+.duo-unit-status{font-size:10px;line-height:1.2;font-weight:600;color:#fff;text-align:center}
+#srUnits .catalog-unit{min-height:60px}
+.duo-stock-reference{padding:10px 12px;background:#eff5ee;border-radius:9px;display:grid;gap:3px;margin:10px 0 12px;font-size:13px;color:#315340}
+.duo-stock-reference small{font-size:12px;line-height:1.4}
+.duo-stock-historical{background:#fff7e8;color:#74460f}
+.duo-quick-editor{border:1px solid #d8e3dc;border-radius:12px;padding:15px;margin:12px 0 20px}
+.duo-quick-editor h3{margin:0 0 8px;font-size:16px}
+.duo-quick-editor select{width:100%;min-height:40px}
+@media(max-width:440px){.duo-unit-number{font-size:16px}.duo-unit-status{font-size:9px}#srUnits .catalog-unit{min-height:57px}}

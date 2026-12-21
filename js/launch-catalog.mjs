@@ -19,10 +19,10 @@ export const TERRA_MEDIA=Object.freeze([
 ]);
 export const safeTerraMedia=(url,kind)=>TERRA_MEDIA.some(m=>m.kind===kind&&(m.data||m.url)===url);
 export const PROJECT_INVENTORY_KIND={duo:'apartment',terracitta:'lot',brezza:'apartment'};
-export const STATUS_LABELS={disponivel:'Disponível',negociacao:'Em negociação',vendido:'Vendido',confirmar:'A confirmar'};
+export const STATUS_LABELS={disponivel:'Liberado',reservado:'Reservado',negociacao:'Em negociação',vendido:'Vendido',confirmar:'A confirmar'};
 const normalize=v=>String(v??'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const cleanText=(v,max)=>String(v??'').trim().slice(0,max);
-const status=v=>({disponivel:'disponivel','em negociacao':'negociacao',negociacao:'negociacao',vendido:'vendido','a confirmar':'confirmar',confirmar:'confirmar','':'confirmar'})[normalize(v)]||null;
+const status=v=>({disponivel:'disponivel',liberado:'disponivel',liberada:'disponivel',reservado:'reservado',reservada:'reservado','em negociacao':'negociacao',negociacao:'negociacao',vendido:'vendido','a confirmar':'confirmar',confirmar:'confirmar','':'confirmar'})[normalize(v)]||null;
 function decimal(raw){const s=String(raw??'').trim().replace(/^R\$\s*/i,'');if(!s)return null;if(!/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$|^\d+(?:[.,]\d{1,2})?$/.test(s))return NaN;const n=Number(s.includes(',')?s.replace(/\./g,'').replace(',','.'):s.match(/^\d{1,3}(?:\.\d{3})+$/)?s.replace(/\./g,''):s);return Number.isFinite(n)&&n>0&&n<=1e10?n:NaN;}
 function splitCsv(line){const out=[];let field='',quoted=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'){if(quoted&&line[i+1]==='"'){field+='"';i++;}else quoted=!quoted;}else if(c===';'&&!quoted){out.push(field.trim());field='';}else field+=c;}if(quoted)throw Error('Aspas não fechadas.');out.push(field.trim());return out;}
 export function parseInventory(text,kind){
@@ -49,9 +49,9 @@ export function inventorySnapshot(text,kind,source,asOf,now=Date.now()){
 }
 export const isFresh=(snapshot,now=Date.now())=>{const date=Date.parse(snapshot?.asOf);return Number.isFinite(date)&&date<=now+60000&&now-date<=7200000;};
 export function publicInventory(snapshot,now=Date.now()){
- if(!snapshot||!Array.isArray(snapshot.units))return [];
+ if(!snapshot||!Array.isArray(snapshot.units)||!Number.isFinite(Date.parse(snapshot.asOf))||Date.parse(snapshot.asOf)>now+60000)return [];
  const fresh=isFresh(snapshot,now);
- return snapshot.units.filter(row=>row&&typeof row.group==='string'&&typeof row.unit==='string'&&Object.hasOwn(STATUS_LABELS,row.status)).map(row=>({...row,status:fresh?row.status:'confirmar',price:fresh?row.price:null,terms:fresh?row.terms:''}));
+ return snapshot.units.filter(row=>row&&typeof row.group==='string'&&typeof row.unit==='string'&&Object.hasOwn(STATUS_LABELS,row.status)).map(row=>({...row,status:row.status,price:fresh?row.price:null,terms:fresh?row.terms:''}));
 }
 export function inventoryCSV(snapshot,kind){
  const h=kind==='lot'?'Quadra;Lote;Status;Área;Preço;Condições':'Pavimento;Unidade;Status;Área;Preço;Condições';

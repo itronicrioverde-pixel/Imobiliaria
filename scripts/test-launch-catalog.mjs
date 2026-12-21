@@ -16,16 +16,18 @@ test('lotes, unidades, preço brasileiro, texto e status sem inventar disponibil
  assert.deepEqual(rows[0],{group:'Q1',unit:'01',status:'disponivel',area:360,price:450000.5,terms:'Entrada; condições a confirmar'});
  assert.equal(rows[1].status,'vendido');assert.equal(rows[2].status,'confirmar');assert.equal(rows[2].price,null);
  assert.equal(parseInventory(aptHeader+'\n7;701;Em negociação;42,41;;','apartment')[0].status,'negociacao');
+ assert.equal(parseInventory(aptHeader+'\n7;701;Reservado;42,41;;','apartment')[0].status,'reservado');
+ assert.equal(parseInventory(aptHeader+'\n7;702;Liberado;42,41;;','apartment')[0].status,'disponivel');
 });
 test('não permite duplicidade, preço inválido, status inventado, cabeçalho errado ou data futura',()=>{
- for(const s of [csv+'\nQ1;01;Vendido;;;',lotHeader+'\nQ1;1;Livre;;;',lotHeader+'\nQ1;1;Disponível;xyz;;',aptHeader+'\n7;701;Disponível;;;'])assert.throws(()=>parseInventory(s,'lot'));
+ for(const s of [csv+'\nQ1;01;Vendido;;;',lotHeader+'\nQ1;1;Inexistente;;;',lotHeader+'\nQ1;1;Disponível;xyz;;',aptHeader+'\n7;701;Disponível;;;'])assert.throws(()=>parseInventory(s,'lot'));
  assert.throws(()=>inventorySnapshot(csv,'lot','Incorporadora','2026-12-21T20:00:00-03:00',now));
 });
-test('estoque vencido oculta preço e condições e deixa status a confirmar',()=>{
+test('estoque vencido oculta preço e condições, mas preserva último status de referência',()=>{
  const snap=inventorySnapshot(csv,'lot','Tabela teste',date,now);
  assert.equal(isFresh(snap,now),true);assert.equal(publicInventory(snap,now)[0].price,450000.5);
  assert.equal(isFresh(snap,now+7200000),false);
- assert.deepEqual(publicInventory(snap,now+7200000).map(r=>[r.status,r.price,r.terms]),[['confirmar',null,''],['confirmar',null,''],['confirmar',null,'']]);
+ assert.deepEqual(publicInventory(snap,now+7200000).map(r=>[r.status,r.price,r.terms]),[['disponivel',null,''],['vendido',null,''],['confirmar',null,'']]);
  assert.deepEqual(parseInventory(inventoryCSV(snap,'lot'),'lot'),snap.units);
  assert.deepEqual(publicInventory(null,now),[]);
 });

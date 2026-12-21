@@ -755,11 +755,33 @@ try {
   if(await visitor2.locator('#projectPage a[href*="josedacruzimoveis"],#projectPage a[href*="confiarimoveis"]').count())throw Error('Link de imobiliária terceira no showroom');
   await visitor2.goto(BASE+'#empreendimento-duo');
   await visitor2.locator('#srFloors [data-sr-floor="7"]').click();
-  if(await visitor2.locator('#srUnits button').count()!==10)throw Error('Tabela do Duo não apresenta as dez unidades de referência do 7º pavimento.');
+  if(await visitor2.locator('#srUnits button').count()!==11)throw Error('Planta do Duo não apresenta onze finais do 7º pavimento.');
+  if(await visitor2.locator('#srUnits .catalog-state-disponivel').count()!==10)throw Error('Não distinguiu as dez unidades liberadas na tabela original.');
+  await visitor2.locator('#srUnits [data-sr-unit="706"].catalog-state-confirmar').waitFor();
+  await visitor2.locator('#srFloorDesc',{hasText:'Mapa de referência: 05/12/2026'}).waitFor();
   await visitor2.locator('#srUnits [data-sr-unit="701"]').click();
   await visitor2.locator('#srDetails',{hasText:'412.188,91'}).waitFor();
   await visitor2.locator('#srDetails',{hasText:'Preço histórico'}).waitFor();
-  if(await visitor2.locator('#srUnits .catalog-state-confirmar').count()!==10)throw Error('Duo apresenta estoque histórico como atual.');
+  if(await visitor2.locator('#srUnits .catalog-state-confirmar').count()!==1)throw Error('Duo atribuiu situação à unidade omitida na tabela.');
+  await admin.selectOption('#materialsProject','duo');
+  await admin.locator('#duoEditFloor').waitFor();
+  await admin.selectOption('#duoEditFloor','7');
+  await admin.selectOption('#duoEditUnit','702');
+  await admin.selectOption('#duoEditStatus','reservado');
+  await admin.click('#duoEditAdd');
+  if(!(await admin.locator('#catalogStockCsv').inputValue()).includes('Reservado'))throw Error('Editor da unidade não preencheu situação.');
+  await admin.fill('#catalogStockSource','Tabela fictícia de teste, emulador');
+  await admin.fill('#catalogStockDate',localTime);
+  await admin.fill('#catalogStockCsv','Pavimento;Unidade;Status;Área;Preço;Condições\n7;701;Liberado;34,93;412188,91;Teste\n7;702;Reservado;;;\n7;703;Vendido;;;');
+  admin.once('dialog',d=>d.accept());
+  await admin.click('#catalogStockSave');
+  await expectToast(admin,'Tabela de Duo Haus salva');
+  await visitor2.reload();
+  await visitor2.locator('#srFloors [data-sr-floor="7"]').click();
+  await visitor2.locator('#srUnits [data-sr-unit="701"].catalog-state-disponivel').waitFor();
+  await visitor2.locator('#srUnits [data-sr-unit="702"].catalog-state-reservado').waitFor();
+  await visitor2.locator('#srUnits [data-sr-unit="703"].catalog-state-vendido').waitFor();
+  await visitor2.locator('#srUnits [data-sr-unit="704"].catalog-state-confirmar').waitFor();
   ok('Terra Città e Brezza: tabela por quadras, cores de situação, galeria do book, publicação e tela móvel');
 
 
