@@ -733,6 +733,11 @@ try {
   await visitor2.goto(BASE+'#empreendimento-terracitta');
   await visitor2.reload();
   await visitor2.locator('.catalog-unit.catalog-state-disponivel',{hasText:'01'}).waitFor({timeout:20000});
+  if(await visitor2.locator('#projectThumbs button').count()!==33)throw Error('Galeria oficial Terra incompleta');
+  await visitor2.locator('#projectThumbs button').nth(12).click();
+  await visitor2.waitForFunction(()=>document.querySelector('#projectMedia img')?.naturalWidth>0);
+  if(await visitor2.locator('#projectPage [data-catalog-film]').count()!==2)throw Error('Vídeos oficiais Terra incompletos');
+  await visitor2.locator('#projectPage .catalog-video-player video').waitFor({state:'attached'});
   await visitor2.locator('.catalog-unit.catalog-state-vendido',{hasText:'02'}).waitFor();
   await visitor2.locator('.catalog-unit.catalog-state-negociacao',{hasText:'03'}).waitFor();
   await visitor2.click('.catalog-unit[data-inventory-unit="01"]');
@@ -751,9 +756,13 @@ try {
   await visitor2.locator('#projectPage',{hasText:'42,41 m²'}).waitFor();
   await visitor2.locator('#projectPage',{hasText:'Ainda não recebemos a tabela oficial'}).waitFor();
   if((await visitor2.locator('#projectPage').textContent()).includes('R$ 390.990'))throw Error('Preço preliminar do Brezza apareceu na vitrine.');
+  await visitor2.locator('#projectPage .catalog-video-player video[src="img/brezza-book-tour.mp4"]').waitFor({state:'attached'});
   if(await visitor2.locator('#projectThumbs button').count()!==15)throw Error('Galeria do book Brezza incompleta');
   if(await visitor2.locator('#projectPage a[href*="josedacruzimoveis"],#projectPage a[href*="confiarimoveis"]').count())throw Error('Link de imobiliária terceira no showroom');
   await visitor2.goto(BASE+'#empreendimento-duo');
+  await visitor2.locator('#duoOfficialFilms .catalog-video-player video').waitFor({state:'attached'});
+  if(await visitor2.locator('#duoOfficialFilms [data-catalog-film]').count()!==3)throw Error('Vídeos oficiais Duo incompletos');
+  if(await visitor2.locator('#srThumbs button').count()<50)throw Error('Galeria oficial Duo incompleta');
   await visitor2.locator('#srFloors [data-sr-floor="7"]').click();
   if(await visitor2.locator('#srUnits button').count()!==11)throw Error('Planta do Duo não apresenta onze finais do 7º pavimento.');
   if(await visitor2.locator('#srUnits .catalog-state-disponivel').count()!==10)throw Error('Não distinguiu as dez unidades liberadas na tabela original.');

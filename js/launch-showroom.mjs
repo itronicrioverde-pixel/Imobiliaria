@@ -3,11 +3,25 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const currency=v=>Number.isFinite(v)&&v>0?v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'Sob consulta';
 const dateLabel=v=>{const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Não informada';};
 const localInput=v=>{const d=new Date(v);if(!Number.isFinite(d.getTime()))return '';const p=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d);return p.replace(' ','T').slice(0,16);};
-const directFilm=m=>{try{const u=new URL(m?.url);return m.kind==='link'&&u.protocol==='https:'&&!u.username&&!u.password&&/\.mp4$/i.test(u.pathname)?u.href:'';}catch{return '';}};
+const directFilm=m=>{if(m?.kind!=='link')return '';if(/^img\/[a-z0-9-]+\.mp4$/i.test(m.url||''))return m.url;try{const u=new URL(m?.url);return u.protocol==='https:'&&!u.username&&!u.password&&/\.mp4$/i.test(u.pathname)?u.href:'';}catch{return '';}};
+const FILM_POSTERS={
+ 'duo-official-video-marca':'img/duo-official-fachada.webp',
+ 'duo-official-video-arquiteto':'img/duo-official-hall.webp',
+ 'duo-official-video-ambientes':'img/duo-official-rooftop.webp',
+ 'terra-arbo-official-video-01':'img/terra-official-img-portaria.webp',
+ 'terra-arbo-official-video-02':'img/terra-official-galeria-rede-horizontal.webp',
+ 'brezza-book-tour':'img/brezza-fachada-aerea.webp'
+};
+const filmFiles=Object.freeze({"duo-official-video-marca":"img/duo-marca.mp4","duo-official-video-arquiteto":"img/duo-arquiteto.mp4","duo-official-video-ambientes":"img/duo-ambientes.mp4","terra-arbo-official-video-01":"img/terra-hero.mp4","terra-arbo-official-video-02":"img/terra-sobre.mp4"});
+const builtInFilms=pid=>{
+ const source=pid==='duo'?DUO_MEDIA:pid==='terracitta'?TERRA_MEDIA:[];
+ return [...source.filter(m=>m.kind==='link').map(m=>({...m,source:m.url,url:filmFiles[m.id]||m.url,poster:FILM_POSTERS[m.id],description:'Filme oficial de divulgação'})),...(pid==='brezza'?[{id:'brezza-book-tour',pid,kind:'link',title:'Tour em imagens do Brezza',url:'img/brezza-book-tour.mp4',poster:FILM_POSTERS['brezza-book-tour'],description:'Montagem ApêHouse com as perspectivas do book. Não é uma filmagem do empreendimento.'}]:[])];
+};
 export function mountPublic({root,project,snapshot,materials,contact}){
  const kind=PROJECT_INVENTORY_KIND[project.id];if(!kind||!root.isConnected)return;
  const lot=kind==='lot',groupName=lot?'Quadra':'Pavimento',unitName=lot?'Lote':'Unidade';
- let selectedGroup='',selectedUnit='',timer=0;const films=(materials||[]).filter(m=>directFilm(m)&&(!String(m.id).startsWith('terra-arbo-official-')||safeTerraMedia(m.url,'link')));
+ let selectedGroup='',selectedUnit='',timer=0;
+ mountFilms(root,materials,project.id);
  const panel=document.createElement('section');panel.className='launch-showroom-section sr-panel';panel.innerHTML='<div class="sr-eyebrow">Explore o empreendimento</div><h2>'+esc(lot?'Encontre seu lote.':'Escolha um pavimento.')+'</h2><div data-inventory-body></div>';
  root.append(panel);
  function render(){
@@ -24,14 +38,25 @@ export function mountPublic({root,project,snapshot,materials,contact}){
   if(fresh)timer=setTimeout(render,Math.max(100,Date.parse(snapshot.asOf)+7200100-Date.now()));
  }
  render();
- mountFilms(root,films);
 }
-export function mountFilms(root,materials){
- const films=(materials||[]).filter(m=>directFilm(m));
- if(films.length){
-  const section=document.createElement('section');section.className='launch-showroom-section sr-panel';section.innerHTML='<h2>Vídeos do empreendimento</h2><div class="project-links">'+films.map((m,i)=>'<button class="subtle-btn" type="button" data-catalog-film="'+i+'" aria-pressed="false">'+esc(m.title||'Vídeo')+' ▶</button>').join('')+'</div><div class="catalog-video-player"></div><p class="launch-note">Material ilustrativo de divulgação, carregado da fonte original.</p>';root.append(section);
-  section.querySelectorAll('[data-catalog-film]').forEach(b=>b.onclick=()=>{const m=films[+b.dataset.catalogFilm],url=directFilm(m);if(!url)return;section.querySelectorAll('[data-catalog-film]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));section.querySelector('.catalog-video-player').innerHTML='<video controls playsinline preload="metadata" src="'+esc(url)+'" aria-label="'+esc(m.title||'Vídeo')+'"></video><a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Abrir na fonte</a>';});
+export function mountFilms(root,materials,projectId){
+ const films=builtInFilms(projectId),seen=new Set(films.flatMap(m=>[m.id,m.url,m.source].filter(Boolean)));
+ for(const m of materials||[]){if(!directFilm(m)||seen.has(m.id)||seen.has(m.url))continue;if(String(m.id).startsWith('terra-arbo-official-')&&!safeTerraMedia(m.url,'link'))continue;if(String(m.id).startsWith('duo-official-')&&!safeDuoMedia(m.url,'link'))continue;films.push(m);seen.add(m.id);seen.add(m.url);}
+ if(!films.length)return;
+ const section=document.createElement('section');section.className='launch-showroom-section sr-panel catalog-films';
+ section.innerHTML='<div class="sr-eyebrow">Apresentação multimídia</div><h2>Vídeos do empreendimento</h2><div class="catalog-film-grid">'+films.map((m,i)=>'<button class="catalog-film-choice" type="button" data-catalog-film="'+i+'" aria-pressed="false">'+(m.poster?'<img alt="" src="'+esc(m.poster)+'" loading="lazy">':'')+'<span><b>'+esc(m.title||'Vídeo')+'</b><small>▶ Assistir</small></span></button>').join('')+'</div><div class="catalog-video-player"></div><p class="launch-note">Perspectivas e materiais de divulgação. Não representam necessariamente o estado atual das obras.</p>';
+ root.append(section);
+ const player=section.querySelector('.catalog-video-player');
+ function select(i,play=false){
+  const m=films[i],url=directFilm(m);if(!url)return;
+  section.querySelectorAll('[data-catalog-film]').forEach((x,j)=>x.setAttribute('aria-pressed',String(j===i)));
+  player.innerHTML='<h3>'+esc(m.title||'Vídeo')+'</h3><video controls playsinline preload="none" '+(m.poster?'poster="'+esc(m.poster)+'" ':'')+'src="'+esc(url)+'" aria-label="'+esc(m.title||'Vídeo')+'"></video><p class="launch-note">'+esc(m.description||'Material de divulgação adicionado pelo corretor.')+'</p>'+(m.source?'<a href="'+esc(m.source)+'" target="_blank" rel="noopener noreferrer">Vídeo na fonte oficial ↗</a>':'');
+  const video=player.querySelector('video');
+  if(m.source&&m.source!==url)video.addEventListener('error',()=>{if(video.getAttribute('src')!==m.source){video.src=m.source;if(play)video.play().catch(()=>{});}},{once:true});
+  if(play)video.play().catch(()=>{});
  }
+ section.querySelectorAll('[data-catalog-film]').forEach(b=>b.onclick=()=>select(+b.dataset.catalogFilm,true));
+ select(0);
 }
 export function mountAdmin({root,project,snapshot,referenceUnits=[],materials,addMaterial,saveInventory,notify,isActive,refresh}){
  const kind=PROJECT_INVENTORY_KIND[project.id];if(!kind||!root.isConnected||!isActive())return;
@@ -81,7 +106,7 @@ export function mountAdmin({root,project,snapshot,referenceUnits=[],materials,ad
  find('catalogStockClear').onclick=async()=>{if(busy||!isActive()||!confirm('Retirar a tabela de unidades deste empreendimento?'))return;try{setBusy(true);await saveInventory(null);workingSnapshot=null;find('catalogStockCsv').value=header;find('catalogStockSource').value='';find('catalogStockDate').value='';feedback('Tabela removida.');notify('Tabela retirada da vitrine.');}catch(e){feedback('Não consegui remover.');}finally{setBusy(false);}};
  if(['terracitta','duo'].includes(project.id)){
   const terra=project.id==='terracitta',media=terra?TERRA_MEDIA:DUO_MEDIA,valid=terra?safeTerraMedia:safeDuoMedia,photoCount=media.filter(m=>m.kind==='image').length,filmCount=media.filter(m=>m.kind==='link').length;
-  const importBox=document.createElement('section');importBox.className='panel catalog-official-import';importBox.innerHTML='<h2>Catálogo da fonte oficial</h2><p class="check-note">'+photoCount+' imagens e '+filmCount+' vídeos identificados nas fontes oficiais de '+esc(project.name)+'. Importe materiais autorizados e sem identidade de outras imobiliárias. O banco guarda referências aos arquivos originais.</p><button class="dark-action" type="button" id="importTerraOfficial">Importar '+photoCount+' imagens oficiais</button><h3>Vídeos para revisão</h3><p class="check-note">Confira o filme completo, inclusive os créditos finais. Só importe se não exibir logotipos ou publicidade de imobiliárias terceiras.</p><div class="project-links">'+media.filter(m=>m.kind==='link').map((m,i)=>'<a href="'+esc(m.url)+'" target="_blank" rel="noopener noreferrer">Conferir '+esc(m.title)+' ↗</a><button type="button" class="subtle-btn" data-import-terra-film="'+i+'">Importar vídeo revisado</button>').join('')+'</div><p class="check-note" role="status" id="catalogImportStatus"></p>';root.insertBefore(importBox,section);
+  const importBox=document.createElement('section');importBox.className='panel catalog-official-import';importBox.innerHTML='<h2>Catálogo da fonte oficial</h2><p class="check-note">'+photoCount+' imagens e '+filmCount+' vídeos oficiais já disponíveis na ficha pública de '+esc(project.name)+'. Os arquivos estão no acervo local do site. Salvar referências no banco administrativo é opcional.</p><button class="dark-action" type="button" id="importTerraOfficial">Guardar '+photoCount+' referências no banco</button><h3>Vídeos do acervo publicado</h3><p class="check-note">Abra os filmes na fonte oficial. Os players na ficha pública usam cópias locais dos arquivos.</p><div class="project-links">'+media.filter(m=>m.kind==='link').map((m,i)=>'<a href="'+esc(m.url)+'" target="_blank" rel="noopener noreferrer">Conferir '+esc(m.title)+' ↗</a><button type="button" class="subtle-btn" data-import-terra-film="'+i+'">Guardar referência no banco</button>').join('')+'</div><p class="check-note" role="status" id="catalogImportStatus"></p>';root.insertBefore(importBox,section);
   const out=importBox.querySelector('[role=status]');let importing=false;
   async function importApproved(list,message){
    if(!isActive()||importing||!confirm(message))return;importing=true;importBox.querySelectorAll('button').forEach(x=>x.disabled=true);let saved=0,skipped=0,failed=0;

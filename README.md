@@ -85,3 +85,10 @@ Manual (com Node.js e Firebase CLI): `npm ci && npm run build && npm run deploy`
 - Duo Haus: verdes indicam unidades liberadas na tabela de 05/12/2026 até que uma tabela mais recente seja cadastrada. A planta permite listar os finais por pavimento; unidades ausentes da tabela ficam cinza e sua numeração comercial é a confirmar. Nunca inferir venda ou reserva a partir de ausência da tabela. Vermelho vendido; laranja reservado ou em negociação, apenas segundo dados confirmados. Editor administrativo por pavimento/unidade atualiza o CSV de rascunho, depois o corretor confirma fonte e data para publicação. As cores permanecem como última referência quando vencem duas horas, com aviso de atualização pendente e preço sob consulta.
 
 - Confirmações individuais preservam a data anterior de cada unidade e não renovam a validade do estoque inteiro. Os finais sem confirmação individual mantêm a referência histórica da tabela de 05/12/2026, quando presente.
+
+### Acervo multimídia publicado (20/12/2026)
+- Duo Haus: 31 perspectivas da central Casa 7 adicionadas ao book/caderno existente (50 imagens e plantas) e três filmes oficiais completos.
+- Terracittà Arbo: 33 imagens da página oficial (incluindo a implantação ilustrativa), dois clipes oficiais.
+- Brezza: 15 imagens do book fornecido e um vídeo ilustrativo criado a partir do próprio book, sem representar filmagem real.
+- Imagens WebP em até 1920 px. Filmes locais MP4 H.264, com áudio original quando presente, carregamento somente sob demanda, links para a fonte como alternativa.
+- Todas as mídias públicas ficam em img/ e não dependem de importação do administrativo nem de serviços pagos. As referências podem ser guardadas opcionalmente no banco. Não modificam dados financeiros nem estoque.
