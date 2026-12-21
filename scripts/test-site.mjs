@@ -635,6 +635,52 @@ try {
   await expectToast(admin,'2 materiais salvos');
   if(await admin.locator('#adminContent tr',{hasText:'Teste lote de imagens'}).count()!==2)throw Error('Seleção múltipla de materiais não persistiu.');
   ok('materiais do empreendimento aceitam dois arquivos de uma vez');
+  // Showrooms Terra e Brezza: tabela autorizada, estados por cor, consulta e material do book.
+  await admin.selectOption('#materialsProject','terracitta');
+  await admin.locator('#importTerraOfficial').waitFor();
+  await admin.locator('#catalogStockCsv').waitFor();
+  const localTime=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).replace(' ','T').slice(0,16);
+  await admin.fill('#catalogStockSource','Tabela fictícia do emulador');
+  await admin.fill('#catalogStockDate',localTime);
+  await admin.fill('#catalogStockCsv','Quadra;Lote;Status;Área;Preço;Condições\nQTESTE;01;Status inválido;360;;');
+  await admin.click('#catalogStockCheck');
+  await admin.locator('#catalogStockStatus',{hasText:'confira'}).waitFor();
+  await admin.fill('#catalogStockCsv','Quadra;Lote;Status;Área;Preço;Condições\nQTESTE;01;Disponível;360;450000;Condição de teste\nQTESTE;02;Vendido;365;;\nQTESTE;03;Em negociação;370;;');
+  await admin.click('#catalogStockCheck');
+  await admin.locator('#catalogStockStatus',{hasText:'3 registros validados'}).waitFor();
+  admin.once('dialog',d=>d.accept());
+  await admin.click('#catalogStockSave');
+  await expectToast(admin,'Tabela de Terracittà Arbo salva');
+  await visitor2.goto(BASE+'#empreendimento-terracitta');
+  await visitor2.reload();
+  await visitor2.locator('.catalog-unit.catalog-state-disponivel',{hasText:'01'}).waitFor({timeout:20000});
+  await visitor2.locator('.catalog-unit.catalog-state-vendido',{hasText:'02'}).waitFor();
+  await visitor2.locator('.catalog-unit.catalog-state-negociacao',{hasText:'03'}).waitFor();
+  await visitor2.click('.catalog-unit[data-inventory-unit="01"]');
+  await visitor2.locator('.catalog-unit-info',{hasText:'450.000,00'}).waitFor();
+  await visitor2.click('.catalog-unit[data-inventory-unit="02"]');
+  await visitor2.locator('.catalog-unit-info',{hasText:'Vendido'}).waitFor();
+  const stockBounds=await visitor2.locator('.catalog-inventory-layout').boundingBox();
+  if(!stockBounds||stockBounds.x<0||stockBounds.x+stockBounds.width>391)throw Error('Showroom de lotes extrapola a tela móvel');
+  await admin.selectOption('#materialsProject','brezza');
+  await admin.locator('#catalogStockCsv').waitFor();
+  await admin.locator('#adminContent',{hasText:'Fachada aérea'}).waitFor();
+  await visitor2.goto(BASE+'#empreendimento-brezza');
+  await visitor2.reload();
+  await visitor2.locator('#projectPage h1',{hasText:'Brezza Interlagos'}).waitFor({timeout:20000});
+  await visitor2.locator('#projectPage',{hasText:'42,41 m²'}).waitFor();
+  await visitor2.locator('#projectPage',{hasText:'Ainda não recebemos a tabela oficial'}).waitFor();
+  if(await visitor2.locator('#projectThumbs button').count()!==15)throw Error('Galeria do book Brezza incompleta');
+  if(await visitor2.locator('#projectPage a[href*="josedacruzimoveis"],#projectPage a[href*="confiarimoveis"]').count())throw Error('Link de imobiliária terceira no showroom');
+  await visitor2.goto(BASE+'#empreendimento-duo');
+  await visitor2.locator('#srFloors [data-sr-floor="7"]').click();
+  if(await visitor2.locator('#srUnits button').count()!==10)throw Error('Tabela do Duo não apresenta as dez unidades de referência do 7º pavimento.');
+  await visitor2.locator('#srUnits [data-sr-unit="701"]').click();
+  await visitor2.locator('#srDetails',{hasText:'412.188,91'}).waitFor();
+  await visitor2.locator('#srDetails',{hasText:'Preço histórico'}).waitFor();
+  if(await visitor2.locator('#srUnits .catalog-state-confirmar').count()!==10)throw Error('Duo apresenta estoque histórico como atual.');
+  ok('Terra Città e Brezza: tabela por quadras, cores de situação, galeria do book, publicação e tela móvel');
+
 
   // 8a) Atalho exclusivo do painel e escolha do perfil.
   await admin.click('[data-view="dashboard"]');
@@ -729,4 +775,5 @@ try {
   await browser.close();
   server.close();
 }
+
 

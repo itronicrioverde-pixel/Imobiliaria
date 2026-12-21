@@ -32,8 +32,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Montar o site
         run: npm run build
-      - name: Testar cálculos financeiros
-        run: node --test scripts/test-finance.mjs
+      - name: Testar cálculos financeiros e catálogo
+        run: node --test scripts/test-finance.mjs scripts/test-launch-catalog.mjs
       - name: Testar regras de segurança do banco
         timeout-minutes: 6
         run: |
@@ -78,3 +78,4 @@ jobs:
           service_account: firebase-adminsdk-fbsvc@imobiliario-e62c6.iam.gserviceaccount.com
       - name: Publicar no Firebase (site e regras do banco)
         run: npx firebase deploy --only hosting,firestore:rules --project imobiliario-e62c6 --non-interactive --force
+
