@@ -32,6 +32,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Montar o site
         run: npm run build
+      - name: Testar cálculos financeiros
+        run: node --test scripts/test-finance.mjs
       - name: Testar regras de segurança do banco
         timeout-minutes: 6
         run: |

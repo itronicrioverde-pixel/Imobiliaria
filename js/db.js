@@ -511,3 +511,36 @@ export async function loadPublic() {
     facades: config && facades ? facades : null,
   };
 }
+
+// Financeiro comercial: coleção privada, isolada dos dados da vitrine.
+import {emptyFinance,validateFinance} from './finance-core.mjs';
+async function assertFinanceAdmin(){
+  await auth.authStateReady();if(auth.currentUser?.email!==ADMIN_EMAIL)throw Error('Acesso restrito ao administrador.');
+}
+export async function loadCommercialFinance(){
+  await assertFinanceAdmin();const snap=await getDocs(collection(db,'commercialFinance'));
+  if(snap.metadata.fromCache)throw Error('Financeiro indisponível offline.');
+  return snap.docs.map(d=>({...d.data(),id:d.id}));
+}
+export async function saveCommercialFinance(id,record,expectedRevision=0){
+  await assertFinanceAdmin();if(!/^[0-9a-f-]{36}$/.test(id))throw Error('Cadastro inválido.');
+  const keys=Object.keys(emptyFinance());const data=Object.fromEntries(keys.map(k=>[k,record[k]]));
+  const issue=validateFinance(data,null);if(issue)throw Error(issue);
+  const ref=doc(db,'commercialFinance',id);
+  return runTransaction(db,async tx=>{
+    const snap=await tx.get(ref),revision=snap.exists()?Number(snap.data().revision||0):0;
+    if(revision!==expectedRevision)throw Error('Outro dispositivo alterou o cálculo. Atualize os dados antes de editar novamente.');
+    if(!snap.exists()&&!(await tx.get(doc(db,'incomingLeads',id))).exists())throw Error('Cadastro original não existe.');
+    const next=revision+1;tx.set(ref,{...clean(data),revision:next,updatedAt:serverTimestamp()});return next;
+  });
+}
+function validFinanceRate(v){return v===null||(Number.isSafeInteger(v)&&v>=0&&v<=10000);}
+export async function loadFinanceDefaults(){
+  await assertFinanceAdmin();const snap=await getDoc(doc(db,'commercialFinanceSettings','default'));
+  if(snap.metadata.fromCache)throw Error('Taxas indisponíveis offline.');
+  return snap.exists()?{rateBp:snap.data().rateBp,myBp:snap.data().myBp}:null;
+}
+export async function saveFinanceDefaults(r){
+  await assertFinanceAdmin();if(!validFinanceRate(r.rateBp)||!validFinanceRate(r.myBp)||((r.rateBp===null)!==(r.myBp===null)))throw Error('Taxas inválidas.');
+  await setDoc(doc(db,'commercialFinanceSettings','default'),{rateBp:r.rateBp,myBp:r.myBp,updatedAt:serverTimestamp()});
+}
