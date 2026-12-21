@@ -744,11 +744,13 @@ try {
   await admin.selectOption('#materialsProject','brezza');
   await admin.locator('#catalogStockCsv').waitFor();
   await admin.locator('#adminContent',{hasText:'Fachada aérea'}).waitFor();
+  await admin.locator('#adminContent',{hasText:'R$ 390.990 a R$ 395.990'}).waitFor();
   await visitor2.goto(BASE+'#empreendimento-brezza');
   await visitor2.reload();
   await visitor2.locator('#projectPage h1',{hasText:'Brezza Interlagos'}).waitFor({timeout:20000});
   await visitor2.locator('#projectPage',{hasText:'42,41 m²'}).waitFor();
   await visitor2.locator('#projectPage',{hasText:'Ainda não recebemos a tabela oficial'}).waitFor();
+  if((await visitor2.locator('#projectPage').textContent()).includes('R$ 390.990'))throw Error('Preço preliminar do Brezza apareceu na vitrine.');
   if(await visitor2.locator('#projectThumbs button').count()!==15)throw Error('Galeria do book Brezza incompleta');
   if(await visitor2.locator('#projectPage a[href*="josedacruzimoveis"],#projectPage a[href*="confiarimoveis"]').count())throw Error('Link de imobiliária terceira no showroom');
   await visitor2.goto(BASE+'#empreendimento-duo');
