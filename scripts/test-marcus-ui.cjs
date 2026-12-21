@@ -25,23 +25,35 @@ const material='Tipo: Casa\nCidade: Rio Verde\nBairro: Jardim América\nEmpreend
   await page.waitForFunction(()=>document.querySelector('#marcusStatus')?.textContent.includes('Assistente local disponível'),null,{timeout:5000}).catch(async e=>{console.error('STATUS',await page.locator('#marcusStatus').count()?await page.locator('#marcusStatus').textContent():'not open', errors);throw e});
   assert(await page.locator('#marcusSend').isDisabled(),'consentimento obrigatório');
   await page.locator('#marcusConsent').check();
+  assert(!(await page.locator('#marcusSheet').isVisible()),'a ficha começa recolhida');
+  const chatRatio=await page.evaluate(()=>document.querySelector('#marcusMessages').getBoundingClientRect().height/document.querySelector('.marcus-shell').getBoundingClientRect().height);
+  assert(chatRatio>=(viewport.height<=530?.55:.62),'bate-papo ocupa apenas '+Math.round(chatRatio*100)+'% da janela');
+  await page.locator('#marcusSettingsToggle').click();
+  assert(await page.locator('#marcusEnabled').isVisible(),'ajustes acessíveis');
   const bounds=await page.evaluate(()=>{const dialog=document.querySelector('#marcusDialog').getBoundingClientRect();const tests=[...document.querySelectorAll('.marcus-dialog input[type=checkbox],.marcus-consent span,.marcus-settings span,#marcusInput,#marcusReview')].map(el=>{const r=el.getBoundingClientRect();return {name:el.id||el.textContent,width:r.width,left:r.left,right:r.right}});return {dialog:{left:dialog.left,right:dialog.right},tests,scrollWidth:document.querySelector('.marcus-shell').scrollWidth,clientWidth:document.querySelector('.marcus-shell').clientWidth};});
   assert(bounds.scrollWidth<=bounds.clientWidth+1,JSON.stringify(bounds));
   for(const b of bounds.tests){assert(b.left>=bounds.dialog.left-1&&b.right<=bounds.dialog.right+1,JSON.stringify(b));if(['marcusConsent','marcusEnabled','marcusPublicEnabled'].includes(b.name))assert(b.width<=18,JSON.stringify(b));}
+  await page.locator('#marcusSettingsToggle').click();
+  assert(!(await page.locator('#marcusEnabled').isVisible()),'ajustes recolhidos');
   await page.locator('#marcusFileInput').setInputFiles({name:'falha.pdf',mimeType:'application/pdf',buffer:Buffer.from('fixture')});
   await page.locator('#marcusSend').click();await page.waitForFunction(()=>document.querySelector('#marcusStatus').textContent.includes('Documento ilegível'));
   assert(await page.getByRole('button',{name:'Remover falha.pdf'}).isVisible());await page.getByRole('button',{name:'Remover falha.pdf'}).click();
   await page.locator('#marcusFileInput').setInputFiles({name:'ficha-teste.pdf',mimeType:'application/pdf',buffer:Buffer.from('fixture')});
   await page.locator('#marcusSend').click();await page.waitForFunction(()=>document.querySelector('#marcusStatus').textContent.includes('Rascunho privado salvo'));
   assert.match(await page.locator('#marcusStatus').textContent(),/8 páginas verificadas/);
-  if(viewport.width<=720)await page.locator('.marcus-progress summary').click();
+  if(process.env.MARCUS_SCREENSHOTS){await fs.mkdir(process.env.MARCUS_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.MARCUS_SCREENSHOTS,viewport.width+'-chat.png')});}
+  await page.locator('#marcusSheetToggle').click();
+  assert(await page.locator('#marcusSheet').isVisible());
   assert.match(await page.locator('#marcusFields').textContent(),/Jardim América/);
   assert.match(await page.locator('#marcusFields').textContent(),/500\.000,00/);
   assert.equal(await page.locator('#marcusMeter').getAttribute('aria-valuenow'),'100');
   if(process.env.MARCUS_SCREENSHOTS){await fs.mkdir(process.env.MARCUS_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.MARCUS_SCREENSHOTS,viewport.width+'.png')});}
+  await page.locator('#marcusSheetToggle').click();
+  assert(!(await page.locator('#marcusSheet').isVisible()));
+  assert(await page.locator('#marcusMessages').isVisible());
   await page.locator('#marcusReview').click();const review=await page.evaluate(()=>window.review);
   assert.equal(review.goal,'vender');assert.equal(review.seed.value,'500000');assert.equal(review.seed.rooms,'3');assert.equal(review.seed.consent,false);assert.equal(review.seed.publicConsent,false);
-  assert.deepEqual(errors,[]);console.log('OK '+viewport.width+'x'+viewport.height+' — layout, consentimento, falha, material, revisão, rascunho');
+  assert.deepEqual(errors,[]);console.log('OK '+viewport.width+'x'+viewport.height+' — chat '+Math.round(chatRatio*100)+'%, layout, consentimento, falha, material, revisão, rascunho');
   await page.close();
  }
  }finally{await browser?.close();server.close();}
