@@ -308,3 +308,61 @@ export function materialModelText(typed,materials){
  }
  return parts.filter(Boolean).join('\n').slice(0,4500);
 }
+
+// Extração independente e revisável para o preenchimento dentro da própria ficha.
+// Nenhum documento ou texto bruto sai do navegador; cada fonte é avaliada separadamente.
+const contractLike=raw=>{const t=fold(raw);return /(?:^|\n)\s*(?:contrato (?:particular )?(?:de |promessa de )?(?:compra e venda|cessao de direitos)|instrumento particular|promessa de compra e venda)\b/.test(t)||/\b(?:promitente (?:comprador|vendedor)|clausula (?:primeira|segunda|terceira|\d+))\b/.test(t);};
+function contractLabels(raw){
+ const only=(re)=>{const hits=[...new Set([...raw.matchAll(re)].map(m=>m[1].trim()))];return hits.length===1?hits[0]:'';};
+ const supplements=[];
+ for(const [label,re] of [
+  ['Quadra',/\b(?:quadra|qd\.?)\s*(?:n[º°o.]?\s*)?[:.-]?\s*(\d{1,5}[A-Za-z]?)\b/gi],
+  ['Lote',/\b(?:lote|lt\.?)\s*(?:n[º°o.]?\s*)?[:.-]?\s*(\d{1,5}[A-Za-z]?)\b/gi],
+  ['Matrícula',/\bmatr[ií]cula\s*(?:n[º°o.]?\s*)?[:.-]?\s*(\d[\d.\-]{0,30})/gi]
+ ]){const v=only(re).replace(/[.-]+$/,'');if(v)supplements.push(label+': '+v);}
+ if(/\b(?:terreno|lote)\b/i.test(raw)&&!/\b(?:apartamento|apto\.?|unidade)\b/i.test(raw)){
+  const v=only(/\b(?:[aá]rea (?:de|total de)|medindo)\s*(\d+(?:[.,]\d+)*)\s*(?:m²|m2|metros quadrados)(?=\s|$|[.,;])/gi);
+  if(v)supplements.push('Metragem do lote: '+v+' m²');
+ }
+ return raw+'\n'+supplements.join('\n');
+}
+export function inlineIntakeExtract(text,materials=[]){
+ const sources=[{name:'Texto colado',text:String(text||''),typed:true},...materials].filter(s=>String(s.text||'').trim());
+ const candidates=new Map(),warnings=[],blocked=new Set();
+ for(const s of sources){
+  const raw=String(s.text),contract=contractLike(raw);
+  // Não acrescente rótulos artificiais a tabelas ou documentos com várias unidades.
+  if(isInventoryMaterial(raw)){warnings.push(s.name+': material de múltiplas unidades ignorado. Identifique um imóvel por vez.');continue;}
+  const input=contract?contractLabels(raw):raw;
+  const empty={goal:'vender',fields:{},skipped:[]};
+  const result=s.typed&&!contract?deterministicExtract({...empty,text:input}):mergeMaterials(empty,[{...s,text:input}]);
+  if(result.message)warnings.push(result.message);
+  const fields={...result.fields};
+  for(const k of result.blockedFields||[])blocked.add(k);
+  if(!s.typed&&!contract){
+   // Em documento avulso, preço total/genérico normalmente é histórico, não pedido de revenda.
+   const t=fold(raw);
+   if(fields.value&&!/\b(?:valor pedido|valor de venda|preco de venda|preco pedido|valor (?:atual )?do agio|agio)\b/.test(t)){delete fields.value;warnings.push(s.name+': o preço do documento não confirma o valor pedido atual.');}
+   if(fields.financial&&!/\b(?:situacao financeira|imovel quitado|imovel financiado|agio|parcelado com (?:a )?construtora)\b/.test(t))delete fields.financial;
+  }
+  if(contract){
+   // Preço pago no contrato não é o pedido do proprietário hoje, nem prova saldo/regularidade atuais.
+   const t=fold(raw);
+   if(!/\b(?:valor pedido|preco pedido|valor (?:atual )?do agio|valor de revenda)\b/.test(t))delete fields.value;
+   if(!/\b(?:situacao financeira|imovel quitado atualmente)\b/.test(t))delete fields.financial;
+   if(!/\b(?:saldo devedor atual|saldo atualizado|data do saldo|saldo em)\b/.test(t))delete fields.balance;
+   if(!/\b(?:parcelas pagas|parcelas restantes|restam|faltam)\b/.test(t)){delete fields.installmentPaid;delete fields.remaining;}
+   if(!/\bbaloes pagos\b/.test(t))delete fields.balloonPaid;
+   if(/\b(?:contrato (?:particular )?(?:de |promessa de )?compra e venda|promessa de compra e venda)\b/.test(t)&&!fields.docs)fields.docs='Contrato de compra e venda';
+   // O comprador/vendedor no contrato pode não ser o contato que está preenchendo a ficha.
+   delete fields.name;delete fields.phone;delete fields.relationship;
+   warnings.push(s.name+': dados contratuais podem ser antigos; confirme obrigações, preço pedido e saldo atuais.');
+  }
+  for(const [k,v] of Object.entries(fields)){
+   if(!candidates.has(k))candidates.set(k,new Set());candidates.get(k).add(v);
+  }
+ }
+ const fields={};
+ for(const [k,values] of candidates){if(values.size!==1||blocked.has(k)){warnings.push(FIELDS[k].label+': informações divergentes; preencha manualmente.');continue;}fields[k]=[...values][0];}
+ return {fields:cleanFields(fields,'vender'),warnings:[...new Set(warnings)]};
+}

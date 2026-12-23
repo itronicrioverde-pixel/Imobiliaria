@@ -166,3 +166,35 @@ test('revisão e pré-captação privadas preservam os dados adicionais sem gera
  const pre=ctx.marcusPreCapturePayload(raw);
  assert.equal(pre.name,'Proprietário Fictício');assert.equal(pre.phone,undefined);assert.equal(pre.status,'Aguardando informações');assert.equal(pre.value,undefined);assert.equal(pre.financial,undefined);assert.match(pre.notes,/Contato Fictício/);assert.match(pre.notes,/99999-0000/);assert.match(pre.notes,/Endereço: Rua Teste/);
 });
+
+test('preenchimento dentro da ficha reúne texto e material, exclui divergências e tabelas',async()=>{
+ const {inlineIntakeExtract:x}=await load();
+ const r=x('Tipo: Casa\nBairro: Jardim Europa\nCidade: Rio Verde\nValor pedido: 750 mil\nSituação financeira: Quitado\nDocumentação: Contrato de compra e venda\nNome do proprietário: Cliente Teste',[
+ {name:'foto.pdf',text:'Metragem: 360 m²\nÁrea construída: 150 m²\nBairro: Jardim América'},
+ {name:'tabela.pdf',text:'Tabela de vendas\nUnidade 301\nUnidade 401\nPreço total: 500.000'}]);
+ assert.equal(r.fields.value,'750000');assert.equal(r.fields.financial,'Quitado');assert.equal(r.fields.name,'Cliente Teste');
+ assert.equal(r.fields.landArea,'360');assert.equal(r.fields.area,'150');assert.equal(r.fields.district,undefined);assert.equal(r.fields.floor,undefined);
+ assert.match(r.warnings.join(' '),/divergentes/);assert.match(r.warnings.join(' '),/múltiplas unidades/);
+});
+test('contrato extrai identificação e área sem confundir preço histórico, comprador ou saldo',async()=>{
+ const {inlineIntakeExtract:x}=await load();
+ const r=x('',[{name:'contrato.pdf',text:'CONTRATO DE COMPRA E VENDA\nPromitente comprador: Pessoa Fictícia\nObjeto: terreno, lote nº 24, quadra nº 10, medindo 360 m². Matrícula nº 123.456.\nBairro: Setor Teste\nCidade: Rio Verde\nPreço total: R$ 300.000,00\nTelefone: (64) 99999-1234\nCPF: 000.000.000-00'}]);
+ assert.equal(r.fields.lot,'24');assert.equal(r.fields.block,'10');assert.equal(r.fields.registry,'123.456');assert.equal(r.fields.landArea,'360');assert.equal(r.fields.docs,'Contrato de compra e venda');
+ for(const k of ['value','name','phone','financial','relationship','consent','publicConsent'])assert.equal(r.fields[k],undefined,k);
+ assert.match(r.warnings.join(' '),/contratuais/);
+});
+test('aplicar seleção preserva notas e consentimentos e bloqueia combinação financeira incorreta',()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');const ctx={};vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/marcus.js'),'utf8'),ctx);
+ const raw={type:'Terreno ou lote',value:'150000',financial:'Ágio / cessão de direitos',balance:'230000',registry:'000.123',notes:'Texto extra'};
+ let r=ctx.marcusInlinePatch({notes:'Observação já digitada',financial:'Ágio / cessão de direitos',consent:true,publicConsent:true},raw,['type','registry','notes']);
+ assert.match(r.patch.notes,/Observação já digitada/);assert.match(r.patch.notes,/Matrícula: 000\.123/);assert.equal(r.patch.consent,undefined);assert.equal(r.patch.publicConsent,undefined);assert.equal(r.patch.value,undefined);
+ assert.match(ctx.marcusInlinePatch({financial:'Quitado',value:'400000'},raw,['financial']).error,/mudou/);
+ assert.match(ctx.marcusInlinePatch({financial:'Quitado'},raw,['balance']).error,/situação financeira/);
+});
+test('cálculo por m² preserva centavos, valida entradas e não usa área ausente',()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');const ctx={};vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/marcus.js'),'utf8'),ctx);
+ assert.equal(ctx.capturePriceM2('360','900'),'324000');
+ assert.equal(ctx.capturePriceM2('2345.50','900'),'2110950');
+ assert.equal(ctx.capturePriceM2('35.44','1234.56'),'43752.81');
+ for(const a of ['',0,-3,'inválido'])assert.equal(ctx.capturePriceM2(a,'900'),'');
+});

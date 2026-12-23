@@ -63,6 +63,31 @@ try {
   await visitor.locator('[data-intake-method="voice"]').waitFor({timeout:15000});
   await visitor.click('[data-intake-method="manual"]');
   const f = '#wizardForm ';
+  await visitor.locator('#intakePasteToggle').click();
+  await visitor.locator('#intakePasteText').fill('Tipo: Casa\nCidade: Rio Verde\nBairro: Jardim Europa\nDormitórios: 3\nValor pedido: 500 mil\nSituação financeira: Quitado');
+  await visitor.locator('#intakeInterpret').click();
+  await visitor.locator('#intakePasteReview').waitFor();
+  if(await visitor.locator(f+'[name=type]').inputValue())throw Error('Interpretação alterou a ficha antes da confirmação.');
+  await visitor.locator('#intakeApply').click();
+  if(await visitor.locator(f+'[name=type]').inputValue()!=='Casa'||await visitor.locator(f+'[name=rooms]').inputValue()!=='3'||await visitor.locator(f+'[name=value]').inputValue()!=='500.000,00')throw Error('Preenchimento inteligente não transferiu dados para a ficha real.');
+  if(await visitor.locator(f+'[name=consent]').isChecked()||await visitor.locator(f+'[name=publicConsent]').isChecked())throw Error('Consentimento não pode ser presumido.');
+  ok('colagem e interpretação diretamente na ficha pública sem envio ou consentimento automático');
+  await visitor.fill(f+'[name=landArea]','360');
+  await visitor.fill('#captureM2Rate','900,00');
+  if(!(await visitor.locator('#captureM2Total').textContent()).includes('324.000,00'))throw Error('Cálculo por m² incorreto.');
+  if(await visitor.locator(f+'[name=value]').inputValue()!=='500.000,00')throw Error('Valor manual substituído sem confirmação.');
+  await visitor.locator('#captureM2Apply').click();
+  if(await visitor.locator(f+'[name=value]').inputValue()!=='324.000,00')throw Error('Valor por m² não transferido.');
+  await visitor.fill(f+'[name=landArea]','400');
+  if(!(await visitor.locator('#captureM2Manual').isVisible()))throw Error('Alteração da área não pediu nova confirmação.');
+  await visitor.locator('#captureM2Manual').click();
+  await visitor.fill(f+'[name=value]','650000');
+  await visitor.selectOption(f+'[name=financial]','Ágio / cessão de direitos');
+  if(!(await visitor.locator('#captureM2Apply').isDisabled()))throw Error('Total do imóvel não pode virar ágio.');
+  await visitor.selectOption(f+'[name=financial]','Quitado');
+  ok('cálculo por m², confirmação, valor manual e proteção do ágio');
+
+
   await visitor.selectOption(f + '[name=type]', 'Casa');
   await visitor.fill(f + '[name=district]', 'Jardim Europa');
   await visitor.fill(f + '[name=rooms]', '3');

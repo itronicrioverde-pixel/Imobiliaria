@@ -271,3 +271,157 @@ function openMarcus(goal=''){
   }
   await refreshMarcusPreferences();if(!active())return;s.available=marcusPreferencesLoaded&&marcusPreferences.enabled&&(admin||marcusPreferences.publicEnabled);if(marcusMedia){const media=await marcusMedia;s.modelReady=media.textModelReady();}s.status=s.available?'Assistente local disponível. '+(s.consent?'Envie um texto ou material.':'Autorize a leitura para começar.'):'Assistente desativado ou indisponível. O cadastro manual continua funcionando.';}catch{if(active())s.status='Assistente indisponível. O formulário manual continua funcionando.';}finally{if(active())draw();}})();
 }
+
+// O fluxo de colagem fica dentro do formulário, independente do chat experimental.
+const MARCUS_INLINE_DEBT=['balance','installment','remaining','creditor','arrears','balanceDate','transfer','correction','installmentPaid','installmentTotal','balloonAmount','balloonPaid','balloonTotal'];
+const MARCUS_INLINE_AGIO=['installmentPaid','installmentTotal','balloonAmount','balloonPaid','balloonTotal'];
+function marcusInlinePatch(current,raw,keys){
+ const selected=Object.fromEntries(keys.filter(k=>Object.hasOwn(raw,k)).map(k=>[k,raw[k]]));
+ const seed=marcusReviewSeed(selected,'vender');
+ delete seed.consent;delete seed.publicConsent;
+ const finance=seed.financial||current.financial||'',isDebt=['Ágio / cessão de direitos','Financiado / saldo devedor','Parcelado com construtora'].includes(finance);
+ if(seed.financial&&current.financial&&seed.financial!==current.financial){
+  if(current.value&&!seed.value)return {error:'A situação financeira mudou. Desmarque-a ou confirme também o novo valor pedido para não confundir preço e ágio.'};
+  if(MARCUS_INLINE_DEBT.some(k=>current[k]&&!Object.hasOwn(seed,k)))return {error:'Já há condições financeiras preenchidas. Confirme-as manualmente antes de alterar a situação financeira.'};
+ }
+ if(Object.hasOwn(seed,'value')&&raw.financial&&raw.financial!==finance)return {error:'Confirme a situação financeira sugerida ou desmarque o valor pedido para não confundir preço e ágio.'};
+ if(MARCUS_INLINE_DEBT.some(k=>Object.hasOwn(seed,k))&&(!isDebt||raw.financial&&raw.financial!==finance))return {error:'Selecione a situação financeira correta (ou desmarque os campos de saldo e parcelas) antes de aplicar.'};
+ if(MARCUS_INLINE_AGIO.some(k=>Object.hasOwn(seed,k))&&finance!=='Ágio / cessão de direitos')return {error:'As quantidades de parcelas e balões do ágio precisam de uma situação financeira compatível. Confira ou desmarque esses campos.'};
+ if(seed.area&&(seed.type||current.type)==='Apartamento'){seed.notes=[seed.notes,'Área construída informada: '+seed.area+' m²'].filter(Boolean).join('\n');delete seed.area;}
+ if(seed.notes&&current.notes&&seed.notes!==current.notes)seed.notes=[current.notes,...seed.notes.split('\n').filter(line=>!current.notes.split('\n').includes(line))].join('\n');
+ if(seed.notes?.length>2000)return {error:'As observações combinadas excedem 2.000 caracteres. Desmarque parte das sugestões ou revise as observações.'};
+ return {patch:seed};
+}
+function mountMarcusInline(form,options){
+ const root=document.createElement('section');root.className='inline-intake';root.setAttribute('aria-label','Preenchimento inteligente');
+ root.innerHTML=`<button class="inline-intake-trigger" type="button" id="intakePasteToggle" aria-expanded="false" aria-controls="intakePastePanel"><span class="inline-intake-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="4" width="11" height="16" rx="2"/><path d="M10 9h5m-5 4h5M4 16V7a2 2 0 0 1 2-2M18 2v4m-2-2h4"/></svg></span><span><strong>Colar informações</strong><small>Texto, contrato, PDF ou foto</small></span><span class="inline-intake-chevron" aria-hidden="true">⌄</span></button>
+ <div id="intakePastePanel" class="inline-intake-panel" hidden>
+ <label for="intakePasteText">Cole os dados do imóvel</label><textarea id="intakePasteText" rows="5" maxlength="250000" placeholder="Cole uma conversa do WhatsApp, descrição do imóvel ou informações de um contrato…"></textarea>
+ <div class="inline-intake-upload"><label for="intakePasteFiles" class="inline-intake-file-label">Anexar documento ou foto</label><input id="intakePasteFiles" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple aria-label="Anexar documento ou foto"><small>Até 3 arquivos · PDF, JPG, PNG ou WebP</small></div>
+ <div id="intakePasteFilesList" class="inline-intake-files"></div>
+ <p class="inline-intake-privacy">A leitura é feita no seu dispositivo. O documento não será enviado nem anexado ao cadastro. Use somente materiais autorizados.</p>
+ <button id="intakeInterpret" type="button" class="dark-action">Interpretar texto ou documento</button>
+ <p id="intakePasteStatus" class="inline-intake-status" role="status" aria-live="polite"></p>
+ <div id="intakePasteReview" class="inline-intake-review" hidden><h3>Confira os dados identificados</h3><p>Selecione os campos que deseja preencher. Dados já preenchidos com valores diferentes ficam desmarcados.</p><div id="intakePasteSuggestions"></div><button id="intakeApply" type="button" class="dark-action">Completar automaticamente os campos</button></div>
+ </div>`;
+ form.prepend(root);
+ const q=id=>root.querySelector('#'+id),toggle=q('intakePasteToggle'),panel=q('intakePastePanel'),input=q('intakePasteText'),pick=q('intakePasteFiles'),list=q('intakePasteFilesList'),interpret=q('intakeInterpret'),status=q('intakePasteStatus'),review=q('intakePasteReview'),suggestions=q('intakePasteSuggestions'),apply=q('intakeApply');
+ let files=[],result={},busy=false,version=0;
+ const active=()=>root.isConnected&&options.active();
+ const setStatus=t=>{if(active())status.textContent=t;};
+ const invalidate=()=>{version++;result={};review.hidden=true;suggestions.replaceChildren();status.textContent='';};
+ function updateFiles(){
+  list.replaceChildren();
+  for(const [i,f] of files.entries()){
+   const b=document.createElement('button');b.type='button';b.className='inline-intake-chip';b.textContent=f.name+' ×';b.setAttribute('aria-label','Remover '+f.name);b.disabled=busy;b.onclick=()=>{files.splice(i,1);invalidate();updateFiles();};list.append(b);
+  }
+ }
+ function setBusy(on){busy=on;input.disabled=pick.disabled=interpret.disabled=toggle.disabled=on;apply.disabled=on||getSelected().length===0;root.setAttribute('aria-busy',String(on));interpret.textContent=on?'Interpretando…':'Interpretar texto ou documento';updateFiles();}
+ toggle.onclick=()=>{panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)input.focus();};
+ input.addEventListener('input',invalidate);
+ pick.onchange=()=>{
+  if(busy)return;invalidate();const warnings=[];
+  for(const file of Array.from(pick.files||[])){
+   const mime=String(file.type||'').toLowerCase();
+   if(files.length>=3){warnings.push('Limite de 3 arquivos.');break;}
+   if(!['application/pdf','image/jpeg','image/png','image/webp'].includes(mime)||!file.size){warnings.push('Formato não compatível: '+file.name);continue;}
+   if(file.size>(mime==='application/pdf'?40*1024*1024:6*1024*1024)||files.reduce((n,f)=>n+f.size,0)+file.size>40*1024*1024){warnings.push('Arquivo muito grande: '+file.name+'. Limite de 40 MB no total e 6 MB por imagem.');continue;}
+   if(files.some(f=>f.name===file.name&&f.size===file.size&&f.lastModified===file.lastModified))continue;
+   files.push(file);
+  }
+  pick.value='';updateFiles();setStatus(warnings.join(' '));
+ };
+ const display=(k,v)=>['value','balance','installment','balloonAmount','arrears','condoFee','iptu'].includes(k)?Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):v;
+ const getSelected=()=>[...suggestions.querySelectorAll('input:checked')].map(e=>e.dataset.field);
+ const refreshApply=()=>{apply.disabled=busy||getSelected().length===0;};
+ function show(fields,warnings){
+  result=fields;const current=options.current();suggestions.replaceChildren();
+  const rows=Object.entries(fields);
+  for(const [k,v] of rows){
+   const row=document.createElement('label');row.className='inline-intake-row';
+   const box=document.createElement('input');box.type='checkbox';box.dataset.field=k;
+   const existing=current[k],different=existing!==undefined&&String(existing).trim()!==''&&String(existing)!==v;
+   const finance=fields.financial||current.financial;
+   const incompatible=MARCUS_INLINE_DEBT.includes(k)&&!['Ágio / cessão de direitos','Financiado / saldo devedor','Parcelado com construtora'].includes(finance)||MARCUS_INLINE_AGIO.includes(k)&&finance!=='Ágio / cessão de direitos';
+   box.checked=!different&&!incompatible;box.onchange=refreshApply;
+   const content=document.createElement('span'),label=document.createElement('strong'),val=document.createElement('span');label.textContent=MARCUS_LABELS[k]||k;val.textContent=display(k,v);content.append(label,val);
+   if(different||incompatible){const info=document.createElement('small');info.textContent=different?'Já preenchido: '+display(k,existing):'Requer situação financeira compatível';content.append(info);}
+   row.append(box,content);suggestions.append(row);
+  }
+  review.hidden=!rows.length;refreshApply();setStatus([rows.length?rows.length+' campos identificados. Revise antes de aplicar.':'Nenhum dado claro encontrado. Tente outro documento ou cole o texto.',...warnings].join(' '));
+ }
+ interpret.onclick=async()=>{
+  if(busy||!active())return;
+  if(!input.value.trim()&&!files.length){setStatus('Cole algum texto ou anexe um arquivo antes de interpretar.');input.focus();return;}
+  invalidate();const token=version;setBusy(true);setStatus('Analisando as informações…');
+  try{
+   const core=await loadMarcusCore();let materials=[],warnings=[];
+   if(files.length){
+    const media=await loadMarcusMedia();
+    const r=await media.readMaterials([...files],message=>{if(active()&&token===version)setStatus(message);});
+    materials=r.materials||[];warnings=[...(r.warnings||[]),...(r.failed||[]).map(f=>f.name+': '+f.error)];
+    const pages=materials.reduce((n,m)=>n+(m.pages||0),0);if(pages)warnings.unshift(pages+' páginas verificadas.');
+   }
+   if(!active()||token!==version)return;
+   const extracted=core.inlineIntakeExtract(input.value,materials);
+   setBusy(false);show(extracted.fields,[...warnings,...extracted.warnings]);
+  }catch{if(active()&&token===version){setBusy(false);setStatus('Não consegui interpretar agora. Seus materiais continuam aqui; tente novamente ou preencha manualmente.');}}
+  finally{if(active()&&token===version)setBusy(false);}
+ };
+ apply.onclick=()=>{
+  if(busy||!active())return;
+  const current=options.current(),keys=getSelected();
+  if(!keys.length)return;
+  // Se houve preenchimento manual depois da interpretação, confirme novamente a substituição.
+  const conflicts=keys.filter(k=>current[k]!==undefined&&String(current[k]).trim()!==''&&String(current[k])!==result[k]&&k!=='notes');
+  if(conflicts.length&&!confirm('Substituir os campos já preenchidos: '+conflicts.map(k=>MARCUS_LABELS[k]).join(', ')+'?'))return;
+  const prepared=marcusInlinePatch(current,result,keys);
+  if(prepared.error){setStatus(prepared.error);return;}
+  const changed=options.apply(prepared.patch);
+  if(changed!==false){files=[];input.value='';invalidate();}
+ };
+ root.onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName!=='TEXTAREA'&&e.target.tagName!=='BUTTON'&&e.target.type!=='checkbox'&&e.target.type!=='file')e.preventDefault();};
+}
+
+// Calculadora de venda por m². A área usada é explícita; o valor manual continua editável.
+function capturePriceM2(area,rate){
+ const a=Number(area),r=Number(rate);
+ if(!Number.isFinite(a)||!Number.isFinite(r)||a<=0||r<=0||a*r>1e9)return '';
+ return String(Math.round((a*r+Number.EPSILON)*100)/100);
+}
+function mountCapturePriceM2(form,state){
+ const price=form.elements.value,finance=form.elements.financial,anchor=form.elements.iptu?.closest('.field');
+ if(!price||!finance||!anchor)return null;
+ const root=document.createElement('section');root.className='capture-price-m2';root.setAttribute('aria-label','Cálculo por metro quadrado');
+ root.innerHTML=`<div class="capture-price-m2-head"><strong>Calcular valor por m²</strong><small>O valor de venda manual permanece disponível.</small></div><div class="capture-price-m2-grid">
+ <label class="field"><span>Área utilizada</span><select id="captureM2Basis"><option value="landArea">Metragem do imóvel (m²)</option><option value="area">Área construída (m²)</option></select></label>
+ <label class="field"><span>Valor do m² (R$)</span><input id="captureM2Rate" type="text" data-brl inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+ <div class="capture-price-m2-total"><span>Valor calculado</span><strong id="captureM2Total">—</strong><small id="captureM2Formula"></small></div>
+ <button id="captureM2Apply" type="button" class="dark-action" disabled>Confirmar e usar valor</button>
+ </div><p id="captureM2Status" class="capture-price-m2-status" role="status"></p><button type="button" id="captureM2Manual" class="subtle-btn" hidden>Manter valor manual</button>`;
+ anchor.after(root);const q=id=>root.querySelector('#'+id),basis=q('captureM2Basis'),rate=q('captureM2Rate'),total=q('captureM2Total'),formula=q('captureM2Formula'),apply=q('captureM2Apply'),status=q('captureM2Status'),manual=q('captureM2Manual');
+ basis.value=state.basis||'landArea';rate.value=brlDisplay(state.rate||'');bindBRL(root);
+ const current=()=>{const built= basis.value==='area',el=form.elements[basis.value];const a=el&&!el.disabled&&!el.closest('[hidden]')?el.value:'';const r=brlCanonical(rate.value);return {a,r,value:capturePriceM2(a,r),basis:basis.value,financial:finance.value};};
+ const changed=()=>{const v=current();return state.applied&&(state.applied.basis!==v.basis||state.applied.a!==v.a||state.applied.r!==v.r||v.financial!=='Quitado')&&brlCanonical(price.value)===state.applied.value;};
+ function refresh(){
+  const builtOption=basis.querySelector('option[value=area]');builtOption.disabled=form.elements.area?.disabled===true;
+  if(builtOption.disabled&&basis.value==='area')basis.value='landArea';
+  state.basis=basis.value;state.rate=brlCanonical(rate.value);const v=current();
+  total.textContent=v.value?Number(v.value).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'—';
+  formula.textContent=v.value?Number(v.a).toLocaleString('pt-BR',{maximumFractionDigits:2})+' m² × '+Number(v.r).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'Informe a área e o valor do m².';
+  apply.disabled=!v.value||v.financial!=='Quitado';
+  const stale=changed();manual.hidden=!stale;
+  if(stale)status.textContent='A área, o preço por m² ou a situação financeira mudou. Confirme o novo total ou escolha manter o valor manual após conferir.';
+  else if(v.value&&v.financial!=='Quitado')status.textContent='Estimativa do valor integral do imóvel. Selecione Quitado para transferir ao valor de venda; ágio e saldo devedor devem ser informados separadamente.';
+  else if(state.applied&&brlCanonical(price.value)===state.applied.value)status.textContent='Valor calculado confirmado. Você ainda pode alterar o valor de venda manualmente.';
+  else if(v.value)status.textContent='Confira o cálculo com o proprietário e confirme para usar este valor na ficha.';
+  else status.textContent='';
+ }
+ rate.addEventListener('input',refresh);basis.addEventListener('change',refresh);
+ form.addEventListener('input',e=>{if([form.elements.area,form.elements.landArea,price].includes(e.target)){if(e.target===price&&state.applied&&brlCanonical(price.value)!==state.applied.value)state.applied=null;refresh();}});
+ finance.addEventListener('change',refresh);form.elements.type?.addEventListener('change',refresh);
+ apply.onclick=()=>{const v=current();if(!v.value||v.financial!=='Quitado')return;price.value=brlDisplay(v.value);state.applied=v;price.dispatchEvent(new Event('input',{bubbles:true}));refresh();};
+ manual.onclick=()=>{state.applied=null;refresh();price.focus();};
+ refresh();
+ return {validate:()=>changed()?'Confira o valor de venda após a alteração do cálculo por m²: confirme o novo valor ou escolha manter manualmente.':''};
+}
