@@ -387,6 +387,18 @@ try {
   await admin.check('#detailForm [name=publicLocationConsent]');
   await admin.locator('#detailForm details',{hasText:'Valores e negociação'}).locator('summary').click();
   await admin.selectOption('#detailForm [name=docs]','Contrato de compra e venda');
+  // A edição de uma captação existente também precisa calcular pela metragem cadastrada.
+  await admin.fill('#detailForm #detailM2Rate','900,00');
+  if(!(await admin.locator('#detailForm #detailM2Total').textContent()).includes('324.000,00'))throw Error('Cálculo por m² do painel não usa a metragem cadastrada.');
+  if(await admin.locator('#detailForm [name=value]').inputValue()!=='650.000,00')throw Error('Calculadora do painel substituiu valor antes da confirmação.');
+  await admin.click('#detailForm #detailM2Apply');
+  if(await admin.locator('#detailForm [name=value]').inputValue()!=='324.000,00')throw Error('Cálculo por m² não aplicado na edição.');
+  await admin.fill('#detailForm [name=value]','650000');
+  await admin.selectOption('#detailForm [name=financial]','Ágio / cessão de direitos');
+  if(!await admin.locator('#detailForm #detailM2Apply').isDisabled())throw Error('Painel aplicou preço total como ágio.');
+  await admin.selectOption('#detailForm [name=financial]','Quitado');
+  ok('calculadora por m² também na edição administrativa com opção manual');
+
   await admin.locator('#detailForm details',{hasText:'Características'}).locator('summary').click();
   await admin.selectOption('#detailForm [name=occupancy]','Desocupado');
   await admin.fill('#detailForm [name=features]','Área de lazer e acabamento de teste');

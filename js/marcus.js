@@ -389,8 +389,8 @@ function capturePriceM2(area,rate){
  if(!Number.isFinite(a)||!Number.isFinite(r)||a<=0||r<=0||a*r>1e9)return '';
  return String(Math.round((a*r+Number.EPSILON)*100)/100);
 }
-function mountCapturePriceM2(form,state){
- const price=form.elements.value,finance=form.elements.financial,anchor=form.elements.iptu?.closest('.field');
+function mountCapturePriceM2(form,state,options={}){
+ const price=form.elements.value,finance=form.elements.financial,anchor=options.anchor||form.elements.iptu?.closest('.field');
  if(!price||!finance||!anchor)return null;
  const root=document.createElement('section');root.className='capture-price-m2';root.setAttribute('aria-label','Cálculo por metro quadrado');
  root.innerHTML=`<div class="capture-price-m2-head"><strong>Calcular valor por m²</strong><small>O valor de venda manual permanece disponível.</small></div><div class="capture-price-m2-grid">
@@ -399,8 +399,9 @@ function mountCapturePriceM2(form,state){
  <div class="capture-price-m2-total"><span>Valor calculado</span><strong id="captureM2Total">—</strong><small id="captureM2Formula"></small></div>
  <button id="captureM2Apply" type="button" class="dark-action" disabled>Confirmar e usar valor</button>
  </div><p id="captureM2Status" class="capture-price-m2-status" role="status"></p><button type="button" id="captureM2Manual" class="subtle-btn" hidden>Manter valor manual</button>`;
- anchor.after(root);const q=id=>root.querySelector('#'+id),basis=q('captureM2Basis'),rate=q('captureM2Rate'),total=q('captureM2Total'),formula=q('captureM2Formula'),apply=q('captureM2Apply'),status=q('captureM2Status'),manual=q('captureM2Manual');
- basis.value=state.basis||'landArea';rate.value=brlDisplay(state.rate||'');bindBRL(root);
+ if(options.prefix)root.innerHTML=root.innerHTML.replace(/id="captureM2/g,'id="'+options.prefix);
+ anchor.after(root);const q=id=>root.querySelector('#'+(options.prefix?id.replace('captureM2',options.prefix):id)),basis=q('captureM2Basis'),rate=q('captureM2Rate'),total=q('captureM2Total'),formula=q('captureM2Formula'),apply=q('captureM2Apply'),status=q('captureM2Status'),manual=q('captureM2Manual');
+ basis.value=state.basis||(Number(form.elements.landArea?.value)>0?'landArea':Number(form.elements.area?.value)>0?'area':'landArea');rate.value=brlDisplay(state.rate||'');bindBRL(root);
  const current=()=>{const built= basis.value==='area',el=form.elements[basis.value];const a=el&&!el.disabled&&!el.closest('[hidden]')?el.value:'';const r=brlCanonical(rate.value);return {a,r,value:capturePriceM2(a,r),basis:basis.value,financial:finance.value};};
  const changed=()=>{const v=current();return state.applied&&(state.applied.basis!==v.basis||state.applied.a!==v.a||state.applied.r!==v.r||v.financial!=='Quitado')&&brlCanonical(price.value)===state.applied.value;};
  function refresh(){

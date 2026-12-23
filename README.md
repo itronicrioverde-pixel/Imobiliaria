@@ -109,3 +109,5 @@ Manual (com Node.js e Firebase CLI): `npm ci && npm run build && npm run deploy`
 - Em Imóveis / proprietários ou Todas as captações, use “Atualizar fichas publicadas” para sincronizar ocupação, situação documental e índice de correção autorizado dos imóveis já publicados, sem tocar em rascunhos, galeria ou autorizações. Novas edições já fazem essa atualização.
 - Na ficha administrativa, “Copiar diferenciais da captação para revisar” facilita a revisão da descrição pública. Não copie observações internas, documentos, contatos nem CPF. A checagem de textos públicos bloqueia padrões comuns de CPF/telefone/e-mail e o nome cadastrado; ainda exige revisão humana de texto livre, fotos e vídeos.
 - As autorizações específicas de endereço exato, unidade e condições de saldo permanecem intactas; não são presumidas nem alteradas em massa. A situação documental é um estado declarado, não uma validação jurídica.
+
+- A mesma calculadora por m² fica na edição administrativa da ficha, em Valores e negociação, ao lado do valor pedido; usa a metragem ou área construída já cadastrada e ainda permite edição manual.
