@@ -63,6 +63,24 @@ try {
   await visitor.locator('[data-intake-method="voice"]').waitFor({timeout:15000});
   await visitor.click('[data-intake-method="manual"]');
   const f = '#wizardForm ';
+  // Consulta por CEP é independente de bairro, inclusive para usuários iniciando do zero.
+  await visitor.route('https://viacep.com.br/ws/12345678/json/',route=>route.fulfill({json:{cep:'12345-678',logradouro:'Avenida de Teste',bairro:'Bairro Fictício',localidade:'Cidade Fictícia',uf:'GO'}}));
+  await visitor.route('https://viacep.com.br/ws/12345000/json/',route=>route.fulfill({json:{cep:'12345-000',logradouro:'',bairro:'',localidade:'Cidade Fictícia',uf:'GO'}}));
+  await visitor.route('https://viacep.com.br/ws/00000000/json/',route=>route.fulfill({json:{erro:true}}));
+  if(!(await visitor.locator(f+'[name=cep]').isEditable()))throw Error('CEP não está disponível no formulário vazio.');
+  await visitor.fill(f+'[name=cep]','12345678');
+  await visitor.locator('#addressStatus',{hasText:'preenchido automaticamente'}).waitFor();
+  if(await visitor.locator(f+'[name=city]').inputValue()!=='Cidade Fictícia - GO'||await visitor.locator(f+'[name=district]').inputValue()!=='Bairro Fictício'||await visitor.locator(f+'[name=address]').inputValue()!=='Avenida de Teste')throw Error('CEP não completou a localização retornada.');
+  await visitor.fill(f+'[name=cep]','12345000');await visitor.locator('#addressStatus',{hasText:'CEP geral'}).waitFor();
+  await visitor.fill(f+'[name=address]','Rua manual');
+  if(await visitor.locator(f+'[name=cep]').inputValue()!=='12345-000')throw Error('CEP geral apagado ao completar rua.');
+  await visitor.fill(f+'[name=cep]','00000000');await visitor.locator('#addressStatus',{hasText:'CEP não encontrado'}).waitFor();
+  if(await visitor.locator(f+'[name=address]').inputValue()!=='Rua manual')throw Error('CEP inválido apagou rua manual.');
+  await visitor.fill(f+'[name=cep]','75912500');await visitor.locator('#addressStatus',{hasText:'preenchido automaticamente'}).waitFor();
+  if(await visitor.locator(f+'[name=city]').inputValue()!=='Rio Verde'||await visitor.locator(f+'[name=district]').inputValue()!=='Jardim Europa'||await visitor.locator(f+'[name=address]').inputValue()!=='Avenida Alfredo Leão de Moraes')throw Error('CEP conhecido de Rio Verde incorreto.');
+  if(await visitor.locator(f+'[name=block]').inputValue()||await visitor.locator(f+'[name=lot]').inputValue())throw Error('Quadra ou lote foram presumidos pelo CEP.');
+  ok('CEP consulta endereço no cadastro vazio, com alternativa manual e CEP geral');
+
   await visitor.locator('#intakePasteToggle').click();
   await visitor.locator('#intakePasteText').fill('Tipo: Casa\nCidade: Rio Verde\nBairro: Jardim Europa\nDormitórios: 3\nValor pedido: 500 mil\nSituação financeira: Quitado');
   await visitor.locator('#intakeInterpret').click();
@@ -365,6 +383,7 @@ try {
   await admin.fill('#detailForm [name=address]','Avenida Teste');
   await admin.fill('#detailForm [name=number]','100');
   await admin.fill('#detailForm [name=cep]','75912-500');
+  await admin.waitForFunction(()=>document.querySelector('#detailForm [name=address]').value==='Avenida Alfredo Leão de Moraes');
   await admin.check('#detailForm [name=publicLocationConsent]');
   await admin.fill('#detailForm [name=publicFeatures]','Área de lazer e acabamento de teste');
   await admin.check('#detailForm [name=listingPublished]');
@@ -463,7 +482,7 @@ try {
   if(await img.getAttribute('src')!==originalListingPhoto||await img.evaluate(el=>getComputedStyle(el).objectFit)!=='contain')throw Error('Galeria ampliada não preservou a foto inteira.');
   ok('galeria ampliada mostra a imagem integral, mesmo com capa recortada');
   const facts = await visitor2.locator('#listingGalleryContent').innerText();
-  for (const t of ['Residencial Teste Vitrine', '360 m²', 'Sem mobília', 'Condomínio', 'IPTU', 'Localização', 'Avenida Teste, 100', '75912-500', 'Área de lazer e acabamento de teste']) if (!facts.includes(t)) throw new Error('Faltou na vitrine: ' + t);
+  for (const t of ['Residencial Teste Vitrine', '360 m²', 'Sem mobília', 'Condomínio', 'IPTU', 'Localização', 'Avenida Alfredo Leão de Moraes, 100', '75912-500', 'Área de lazer e acabamento de teste']) if (!facts.includes(t)) throw new Error('Faltou na vitrine: ' + t);
   for (const secret of ['Fulano','98888','7777']) if(facts.includes(secret))throw Error('Dado privado na ficha pública: '+secret);
   ok('ficha pública mostra endereço autorizado, CEP e diferenciais sem dados pessoais');
   const reference=await visitor2.evaluate(()=>publicPropertyDetails({type:'Apartamento',city:'Rio Verde',development:'Seven Europa',district:'Jardim Europa',address:'Endereço particular não autorizado',cep:'00000-000',phone:'Telefone privado',name:'Nome privado',balance:'999999'},true));

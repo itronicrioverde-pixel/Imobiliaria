@@ -61,11 +61,12 @@ let pdfjs=null;
 async function readPdf(blob,progress){
  if(!pdfjs){pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.mjs');pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.worker.mjs';}
  const bytes=new Uint8Array(await blob.arrayBuffer());
- const doc=await pdfjs.getDocument({data:bytes,isEvalSupported:false,disableFontFace:true,useSystemFonts:true,enableXfa:false}).promise;
+ const loadingTask=pdfjs.getDocument({data:bytes,isEvalSupported:false,disableFontFace:true,useSystemFonts:true,enableXfa:false});
+ try{
+ const doc=await loadingTask.promise;
  const pageLimit=Math.min(80,doc.numPages);const texts=[],unreadable=[];let totalChars=0;
  // Processa todas as páginas até o limite explícito, sempre permitindo resultados parciais.
  // Um PDF longo pode exigir OCR local; não mantém canvases em memória entre páginas.
- try{
   for(let i=1;i<=pageLimit;i++){
    progress('Lendo página '+i+' de '+pageLimit+'…');let page=null,canvas=null;
    try{
@@ -83,14 +84,14 @@ async function readPdf(blob,progress){
     if(totalChars+text.length>250000){unreadable.push(i);continue;}
     texts.push(text);totalChars+=text.length;
    }catch{unreadable.push(i);}
-   finally{page?.cleanup();if(canvas){canvas.width=1;canvas.height=1;}}
+   finally{page?.cleanup?.();if(canvas){canvas.width=1;canvas.height=1;}}
   }
   const warnings=[];
   if(doc.numPages>pageLimit)warnings.push('PDF: limite de 80 páginas; envie as restantes separadamente.');
   if(unreadable.length)warnings.push('Páginas sem texto extraído: '+unreadable.join(', ')+'. Confira o material original.');
   if(!texts.length)throw Error('Nenhuma página legível. Tente uma versão com texto selecionável ou fotos nítidas.');
   return {text:texts.join('\n'),warning:warnings.join(' '),pages:pageLimit,readable:pageLimit-unreadable.length};
- }finally{await doc.destroy();}
+ }finally{try{await loadingTask.destroy();}catch{/* não descarte texto já lido por falha de limpeza */}}
 }
 async function readAudio(blob,progress){
  const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;
