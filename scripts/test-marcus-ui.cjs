@@ -11,12 +11,50 @@ function backend(){return Promise.resolve({loadMarcusPreferences:async()=>prefer
 function extractVoiceFields(){return {}}function start(goal,pending,waiting,method,seed){window.review={goal,seed}}function toast(){}
 </script><script src="/js/marcus.js"></script><script>document.querySelector('#open').onclick=()=>openMarcus('vender');const d=document.createElement('dialog');d.className='flow-dialog compact-registration';d.id='inlineFixture';d.innerHTML='<div class="wizard-inner"><h2>Vamos conhecer seu imóvel.</h2><form id="inlineForm"><div class="fields"><label class="field"><span>Cidade</span><input name="city" value="Rio Verde"></label><label class="field"><span>Bairro</span><input name="district" value="Jardim Europa"></label><label class="field"><span>Valor</span><input name="value"></label><label class="field"><span>Nome</span><input name="name"></label></div><div class="wizard-actions"><button type="submit" id="inlineConclude">Concluir cadastro</button></div></form></div>';document.body.append(d);const f=d.querySelector('form');window.inlinePatch=null;f.onsubmit=e=>{e.preventDefault();window.inlineSubmitted=true};mountMarcusInline(f,{active:()=>d.open,current:()=>Object.fromEntries(new FormData(f)),apply:p=>{window.inlinePatch=p;for(const [k,v] of Object.entries(p))if(f.elements[k])f.elements[k].value=v;return true;}});const inlineOpen=document.createElement('button');inlineOpen.id='openInline';inlineOpen.textContent='Abrir formulário';inlineOpen.onclick=()=>d.showModal();document.body.append(inlineOpen)</script></body></html>`;
 const material='Tipo: Casa\nCidade: Rio Verde\nBairro: Jardim América\nEmpreendimento: Residencial Teste\nNome do proprietário: Cliente Teste\nWhatsApp do proprietário: (64) 99999-0000\nVínculo: Proprietário\nOcupação: Desocupado\nMobília: Sem mobília\nSituação financeira: Quitado\nValor pedido: 500.000\nMetragem: 360 m²\n3 quartos\n2 banheiros';
+
+// Exercita os leitores reais de PDF e imagem, somente com documentos fictícios gerados aqui.
+// Não envia material do usuário nem simula a resposta das bibliotecas.
+function syntheticPdf(){
+ const lines=['Tipo: Casa','Cidade: Rio Verde','Bairro: Jardim Europa','Metragem: 360 m2','Valor pedido: 324.000'];
+ const body='BT /F1 18 Tf 40 780 Td '+lines.map((line,i)=>(i?'0 -30 Td ':'')+'('+line+') Tj').join('\n')+' ET';
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+Buffer.byteLength(body)+' >>\nstream\n'+body+'\nendstream'];
+ let pdf='%PDF-1.4\n';const offsets=[0];for(let i=0;i<objects.length;i++){offsets.push(Buffer.byteLength(pdf));pdf+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n';}
+ const xref=Buffer.byteLength(pdf);pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ return Buffer.from(pdf);
+}
+async function testRealIntakeMedia(browser,url){
+ const page=await browser.newPage({viewport:{width:1366,height:768}});
+ try{
+  await page.goto(url);await page.locator('#openInline').click();await page.locator('#intakePasteToggle').click();
+  async function analyze(file){
+   await page.locator('#intakePasteFiles').setInputFiles(file);
+   await page.locator('#intakeInterpret').click();
+   await page.waitForFunction(()=>document.querySelector('#intakeInterpret')?.textContent.includes('Interpretar texto ou documento'),null,{timeout:120000});
+   const status=await page.locator('#intakePasteStatus').textContent();
+   assert(await page.locator('#intakePasteReview').isVisible(),'Leitura real sem sugestões: '+status);
+   return status;
+  }
+  const pdfStatus=await analyze({name:'ficha-ficticia.pdf',mimeType:'application/pdf',buffer:syntheticPdf()});
+  assert.match(pdfStatus,/1 páginas verificadas/);
+  assert.match(await page.locator('#intakePasteSuggestions').textContent(),/Jardim Europa/);
+  assert.match(await page.locator('#intakePasteSuggestions').textContent(),/360/);
+  await page.locator('#intakeApply').click();
+  const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=1200;c.height=420;const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,1200,420);ctx.fillStyle='#000';ctx.font='48px Arial';['Tipo: Casa','Cidade: Rio Verde','Bairro: Jardim Europa','Metragem: 360 m2'].forEach((line,i)=>ctx.fillText(line,35,70+90*i));return c.toDataURL('image/png').split(',')[1];});
+  const photoStatus=await analyze({name:'foto-ficticia.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+  assert.match(photoStatus,/campos identificados/);
+  assert.match(await page.locator('#intakePasteSuggestions').textContent(),/Jardim Europa/);
+  assert.match(await page.locator('#intakePasteSuggestions').textContent(),/360/);
+  assert(!(await page.evaluate(()=>window.inlineSubmitted)),'não deve enviar cadastro');
+  console.log('OK leitura real de PDF e foto por OCR, com materiais fictícios');
+ }finally{await page.close();}
+}
 (async()=>{
  const server=http.createServer(async(req,res)=>{try{if(req.url==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(fixture);}const p=path.join(root,req.url.split('?')[0]);if(!p.startsWith(root+path.sep))throw Error('invalid');res.setHeader('Content-Type',p.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8');res.end(await fs.readFile(p));}catch{res.writeHead(404);res.end();}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  let browser;
  try{
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+ await testRealIntakeMedia(browser,'http://127.0.0.1:'+server.address().port);
  for(const viewport of [{width:1366,height:768},{width:390,height:844},{width:320,height:640},{width:720,height:500}]){
   const page=await browser.newPage({viewport});const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error.message);});
   // Media shim represents text already extracted from a legible PDF. No CDN downloads in UI test.
