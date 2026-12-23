@@ -1,6 +1,6 @@
 'use strict';
 const MARCUS_LABELS={
- name:'Nome',phone:'WhatsApp',type:'Tipo',city:'Cidade',district:'Bairro',development:'Empreendimento',address:'Endereço',cep:'CEP',block:'Quadra',lot:'Lote',floor:'Andar / unidade',builder:'Construtora',
+ name:'Nome',phone:'WhatsApp',type:'Tipo',city:'Cidade',district:'Bairro',development:'Empreendimento',address:'Endereço',cep:'CEP',block:'Quadra',lot:'Lote',floor:'Andar / unidade',builder:'Construtora',frontage:'Frente (m)',rear:'Fundo (m)',rightSide:'Lateral direita (m)',leftSide:'Lateral esquerda (m)',ownerName:'Proprietário conforme matrícula',registry:'Matrícula',zoning:'Zoneamento indicado',
  rooms:'Dormitórios',suites:'Suítes',bathrooms:'Banheiros',livingRooms:'Salas',kitchens:'Cozinhas',laundries:'Lavanderias',parking:'Vagas',area:'Área construída (m²)',landArea:'Metragem (m²)',occupancy:'Ocupação',furnished:'Mobília',condition:'Conservação',features:'Diferenciais',
  financial:'Situação financeira',value:'Valor informado (R$)',balance:'Saldo devedor (R$)',installment:'Parcela (R$)',installmentPaid:'Parcelas pagas',installmentTotal:'Parcelas contratadas',remaining:'Parcelas restantes',balloonAmount:'Balão (R$)',balloonPaid:'Balões pagos',balloonTotal:'Balões contratados',creditor:'Credor',arrears:'Atrasos (R$)',balanceDate:'Data do saldo',correction:'Índice de correção',transfer:'Cessão',condoFee:'Condomínio (R$)',iptu:'IPTU (R$)',docs:'Documentação',permuta:'Permuta',entry:'Entrada (R$)',payment:'Pagamento',objective:'Objetivo',relationship:'Vínculo',notes:'Observações'
 };
@@ -32,22 +32,43 @@ function marcusClearSavedDraft(){marcusSession=null;backend().then(db=>db.delete
 function marcusSafeSeed(raw,goal){
  const out={};
  if(!raw||typeof raw!=='object')return out;
- const sellerOnly=new Set(['address','cep','block','lot','floor','builder','occupancy','condition','financial','balance','installment','installmentPaid','installmentTotal','remaining','balloonAmount','balloonPaid','balloonTotal','creditor','arrears','balanceDate','correction','transfer','condoFee','iptu','docs','permuta','relationship']);
+ const sellerOnly=new Set(['address','cep','block','lot','floor','builder','occupancy','condition','financial','balance','installment','installmentPaid','installmentTotal','remaining','balloonAmount','balloonPaid','balloonTotal','creditor','arrears','balanceDate','correction','transfer','condoFee','iptu','docs','permuta','relationship','frontage','rear','rightSide','leftSide','ownerName','registry','zoning']);
  const buyerOnly=new Set(['entry','payment','objective']);
  for(const [k,v] of Object.entries(raw)){
   if(!Object.hasOwn(MARCUS_LABELS,k)||typeof v!=='string'||goal==='vender'&&buyerOnly.has(k)||goal!=='vender'&&sellerOnly.has(k))continue;
   const value=v.trim().slice(0,['notes','features'].includes(k)?2000:200);
   if(!value)continue;
-  if(['rooms','suites','bathrooms','livingRooms','kitchens','laundries','parking','area','landArea','value','balance','installment','installmentPaid','installmentTotal','remaining','balloonAmount','balloonPaid','balloonTotal','arrears','condoFee','iptu','entry'].includes(k)&&(!/^\d+(?:\.\d+)?$/.test(value)||Number(value)>1e9))continue;
+  if(['rooms','suites','bathrooms','livingRooms','kitchens','laundries','parking','area','landArea','frontage','rear','rightSide','leftSide','value','balance','installment','installmentPaid','installmentTotal','remaining','balloonAmount','balloonPaid','balloonTotal','arrears','condoFee','iptu','entry'].includes(k)&&(!/^\d+(?:\.\d+)?$/.test(value)||Number(value)>1e9))continue;
   out[k]=value;
  }
  return {...out,consent:false,publicConsent:false};
+}
+// O formulário legado não tem campos próprios para confrontações e matrícula.
+const MARCUS_EXTRA=['frontage','rear','rightSide','leftSide','ownerName','registry','zoning'];
+function marcusReviewSeed(raw,goal){
+ const seed=marcusSafeSeed(raw,goal),notes=[seed.notes];
+ for(const k of MARCUS_EXTRA){if(seed[k]){notes.push(MARCUS_LABELS[k]+': '+seed[k]);delete seed[k];}}
+ if(notes.filter(Boolean).length)seed.notes=notes.filter(Boolean).join('\n');
+ return seed;
+}
+function marcusPreCapturePayload(raw){
+ const seed=marcusSafeSeed(raw,'vender');
+ const data={name:seed.ownerName||seed.name||'',status:'Aguardando informações'};
+ for(const k of ['type','city','district','development','value','financial','landArea','permuta'])if(seed[k])data[k]=seed[k];
+ if(seed.phone&&(!seed.ownerName||seed.ownerName===seed.name))data.phone=seed.phone;
+ const notes=[seed.notes];
+ for(const [k,v] of Object.entries(seed)){
+  if(k==='notes'||k==='consent'||k==='publicConsent'||(Object.hasOwn(data,k)&&data[k]===v))continue;
+  notes.push(MARCUS_LABELS[k]+': '+v);
+ }
+ data.notes=notes.filter(Boolean).join('\n');
+ return data;
 }
 function marcusCleanFields(raw,goal){
  if(!MARCUS_GOALS.includes(goal))return Object.fromEntries(Object.entries(raw||{}).filter(([k,v])=>Object.hasOwn(MARCUS_LABELS,k)&&typeof v==='string'&&v.length<=2000));
  const {consent,publicConsent,...fields}=marcusSafeSeed(raw,goal);return fields;
 }
-function marcusNewSession(goal,admin){return {admin,goal:MARCUS_GOALS.includes(goal)?goal:'',fields:{},skipped:[],question:goal?'':'goal',messages:[{role:'assistant',text:goal==='vender'?'Vamos cadastrar seu imóvel. Conte o que sabe ou envie uma foto, PDF ou áudio. Vou perguntando o que faltar.':'Olá! Conte o que você quer cadastrar. Posso ler textos, fotos, PDFs e áudios e ajudar a preencher a ficha.'}],files:[],input:'',consent:false,quick:goal?[]:['Vender','Comprar','Investir'],available:false,busy:false,status:'Verificando disponibilidade…',recorder:null,recordStream:null};}
+function marcusNewSession(goal,admin){return {admin,goal:MARCUS_GOALS.includes(goal)?goal:'',fields:{},skipped:[],question:goal?'':'goal',messages:[{role:'assistant',text:goal==='vender'?'Cole todos os dados do imóvel em uma única mensagem ou envie um material. Preencho a ficha e deixo o que faltar como pendência.':'Cole os dados que deseja cadastrar ou envie fotos, PDFs e áudios. Preencho a ficha sem uma entrevista.'}],files:[],input:'',consent:false,quick:goal?[]:['Vender','Comprar','Investir'],available:false,busy:false,status:'Verificando disponibilidade…',recorder:null,recordStream:null};}
 function marcusStopRecording(s,discard=false){
  if(!s)return;
  if(discard)s.discardAudio=true;
@@ -79,8 +100,8 @@ function openMarcus(goal=''){
  <form id="marcusForm"><label class="marcus-sr" for="marcusInput">O que deseja cadastrar?</label>
  <label class="marcus-tool marcus-attachment" for="marcusFileInput" role="button" tabindex="0" title="Anexar foto, PDF ou áudio" aria-label="Anexar foto, PDF ou áudio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg></label><input id="marcusFileInput" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,audio/*" multiple hidden>
  <button type="button" id="marcusRecord" class="marcus-tool" title="Gravar áudio" aria-label="Gravar áudio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg><span class="marcus-sr">Áudio</span></button>
- <textarea id="marcusInput" rows="1" maxlength="12000" placeholder="Digite sua mensagem…"></textarea><button type="submit" id="marcusSend" class="marcus-send" aria-label="Enviar mensagem" title="Enviar mensagem"><span>Enviar</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></form>
- <div class="marcus-bottom-actions"><p id="marcusStatus" class="marcus-status" role="status"></p><div class="marcus-actions"><button type="button" class="dark-action" id="marcusReview">Revisar ficha</button></div></div></div></div>`;
+ <textarea id="marcusInput" rows="1" maxlength="12000" placeholder="Cole os dados do imóvel…"></textarea><button type="submit" id="marcusSend" class="marcus-send" aria-label="Enviar mensagem" title="Enviar mensagem"><span>Enviar</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></form>
+ <div class="marcus-bottom-actions"><p id="marcusStatus" class="marcus-status" role="status"></p><div class="marcus-actions">${admin?'<button type="button" class="subtle-btn" id="marcusSavePre" hidden>Salvar pré-captação</button>':''}<button type="button" class="dark-action" id="marcusReview">Revisar ficha</button></div></div></div></div>`;
  const sheet=dialog.querySelector('#marcusSheet'),sheetToggle=dialog.querySelector('#marcusSheetToggle'),settingsMenu=dialog.querySelector('#marcusSettingsMenu');
  sheetToggle.onclick=()=>{sheet.open=!sheet.open;settingsMenu.open=false;};
  sheet.addEventListener('toggle',()=>{sheetToggle.setAttribute('aria-expanded',String(sheet.open));sheetToggle.title=sheet.open?'Fechar ficha de captação':'Ver ficha de captação';if(!sheet.open)requestAnimationFrame(()=>{const chat=dialog.querySelector('#marcusMessages');chat.scrollTop=chat.scrollHeight;});});
@@ -97,27 +118,28 @@ function openMarcus(goal=''){
   const required=s.goal==='vender'?['type','city','district','financial','occupancy','furnished','relationship','name','phone']:['type','city','name','phone'];
   const filled=s.goal?required.filter(k=>Object.hasOwn(s.fields,k)).length:0,percent=s.goal?Math.round(filled/required.length*100):0;
   get('marcusMeter').setAttribute('aria-valuenow',String(percent));get('marcusMeter').firstElementChild.style.width=percent+'%';
-  get('marcusProgressMeta').textContent=s.goal?filled+' de '+required.length+' campos essenciais identificados'+(s.skipped.length?' · '+s.skipped.length+' a confirmar':''):'Escolha o objetivo da captação.';
+  get('marcusProgressMeta').textContent=s.goal?filled+' de '+required.length+' campos essenciais identificados':'Escolha o objetivo da captação.';
   const fields=get('marcusFields');fields.replaceChildren();
-  const groups=[['Imóvel',['type','city','district','development','address','cep','block','lot','floor','builder','area','landArea']],['Características',['rooms','suites','bathrooms','livingRooms','kitchens','laundries','parking','occupancy','furnished','condition','features']],['Valores e negociação',['financial','value','balance','installment','installmentPaid','installmentTotal','remaining','balloonAmount','balloonPaid','balloonTotal','creditor','arrears','balanceDate','correction','transfer','condoFee','iptu','docs','permuta','entry','payment','objective']],['Contato e observações',['name','phone','relationship','notes']]];
+  const groups=[['Imóvel',['type','city','district','development','address','cep','block','lot','floor','builder','area','landArea','frontage','rear','rightSide','leftSide']],['Características',['rooms','suites','bathrooms','livingRooms','kitchens','laundries','parking','occupancy','furnished','condition','features']],['Valores e negociação',['financial','value','balance','installment','installmentPaid','installmentTotal','remaining','balloonAmount','balloonPaid','balloonTotal','creditor','arrears','balanceDate','correction','transfer','condoFee','iptu','permuta','entry','payment','objective']],['Documentação',['ownerName','registry','zoning','docs']],['Contato e observações',['name','phone','relationship','notes']]];
   const currency=new Set(['value','balance','installment','balloonAmount','arrears','condoFee','iptu','entry']);
   for(const [title,keys] of groups){const entries=keys.filter(k=>Object.hasOwn(s.fields,k));if(!entries.length)continue;
    const section=document.createElement('section'),heading=document.createElement('h3'),dl=document.createElement('dl');section.className='marcus-field-group';heading.textContent=title;
-   for(const k of entries){const row=document.createElement('div'),term=document.createElement('dt'),val=document.createElement('dd');row.className='marcus-field-row';term.textContent=MARCUS_LABELS[k]||k;val.textContent=currency.has(k)?Number(s.fields[k]).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):s.fields[k];row.append(term,val);dl.append(row);}section.append(heading,dl);fields.append(section);}
+   for(const k of entries){const row=document.createElement('div'),term=document.createElement('dt'),val=document.createElement('dd');row.className='marcus-field-row';term.textContent=MARCUS_LABELS[k]||k;val.textContent=currency.has(k)?Number(s.fields[k]).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):['area','landArea','frontage','rear','rightSide','leftSide'].includes(k)?Number(s.fields[k]).toLocaleString('pt-BR',{maximumFractionDigits:2}):s.fields[k];row.append(term,val);dl.append(row);}section.append(heading,dl);fields.append(section);}
   if(!fields.children.length){const e=document.createElement('p');e.className='check-note';e.textContent='Os dados extraídos do material aparecerão aqui.';fields.append(e);}
   const quick=get('marcusQuick');quick.replaceChildren();
   for(const choice of s.quick||[]){const b=document.createElement('button');b.type='button';b.textContent=choice;b.disabled=s.busy||!s.available||!s.consent; b.onclick=()=>{if(s.input.trim()||s.files.length){s.status='Envie ou remova o material pendente antes de usar uma resposta rápida.';status.textContent=s.status;inp.focus();return;}inp.value=choice;s.input=choice;get('marcusForm').requestSubmit();};quick.append(b);}
   files.replaceChildren();s.files.forEach((f,i)=>{const chip=document.createElement('button');chip.type='button';chip.className='marcus-chip';chip.textContent=f.name+' ×';chip.setAttribute('aria-label','Remover '+f.name);chip.disabled=s.busy;chip.onclick=()=>{s.files.splice(i,1);draw();};files.append(chip);});
   consent.checked=s.consent;status.textContent=s.status||'';
-  const disabled=s.busy||!s.available||!s.consent;
+  const disabled=s.busy||!s.available||!s.consent||!!s.preCaptureId;
   if(admin){get('marcusEnabled').checked=marcusPreferences.enabled;get('marcusEnabled').disabled=s.busy||!marcusPreferencesLoaded;get('marcusPublicEnabled').checked=marcusPreferences.publicEnabled&&marcusPreferences.enabled;get('marcusPublicEnabled').disabled=s.busy||!marcusPreferencesLoaded||!marcusPreferences.enabled;}
   get('marcusLoadModel').disabled=disabled||s.modelReady===true;
   get('marcusMode').textContent=s.modelReady?'IA local ativa · confira as sugestões':'Modo guiado · processamento local';
   get('marcusLoadModel').textContent=s.modelReady?'IA local ativa':'Ativar IA local';
   send.disabled=disabled;inp.disabled=disabled;fileInput.disabled=disabled;dialog.querySelector('label[for=marcusFileInput]').setAttribute('aria-disabled',String(disabled));record.disabled=disabled||(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)&&!s.recorder;consent.disabled=s.busy;
   get('marcusReset').disabled=s.busy;
-  get('marcusReview').disabled=s.busy||!MARCUS_GOALS.includes(s.goal)||!Object.keys(s.fields).length;
+  get('marcusReview').disabled=s.busy||!!s.preCaptureId||!MARCUS_GOALS.includes(s.goal)||!Object.keys(s.fields).length;
   get('marcusManual').disabled=s.busy;
+  if(admin){const pre=get('marcusSavePre');pre.hidden=!(s.goal==='vender'&&(s.fields.ownerName||s.fields.name));pre.disabled=s.busy||!s.consent||!!s.preCaptureId;}
   const recording=s.recorder?.state==='recording';record.querySelector('span').textContent=recording?'Parar':'Áudio';record.setAttribute('aria-label',recording?'Parar gravação':'Gravar áudio');record.title=recording?'Parar gravação':'Gravar áudio';record.classList.toggle('recording',recording);
  }
  function addFiles(items){
@@ -192,7 +214,7 @@ function openMarcus(goal=''){
    }
    // Nunca envie um catálogo de várias unidades ao modelo nem trate uma tabela antiga como disponibilidade atual.
    const modelText=core.materialModelText(text,materials);
-   if(s.modelReady&&modelText&&!result.materialBlocked){
+   if(s.modelReady&&modelText&&!result.materialBlocked&&!core.isStructuredIntake(text)){
     try{const media=await loadMarcusMedia();if(media.textModelReady()){progress('IA local conferindo as informações…');const extra=await media.runTextModel(core.localModelPrompt(result.goal,result.fields,s.question,modelText),progress);if(extra)result=core.combineLocalModel(result,modelText,extra);}}
     catch{warnings.push('IA adicional indisponível; a extração guiada foi mantida.');s.modelReady=false;}
    }
@@ -206,7 +228,7 @@ function openMarcus(goal=''){
    s.question=next?.key||'';s.quick=core.questionOptions(s.question);
    s.messages.push({role:'user',text:[text,...selected.map(f=>'Anexo: '+f.name)].filter(Boolean).join('\n')});
    const msg=typeof result.message==='string'?result.message.trim().slice(0,400):'';
-   s.messages.push({role:'assistant',text:[msg,next?.text||'Já posso preparar a ficha para revisão. Se quiser, envie mais informações.'].filter(Boolean).join('\n\n')});
+   s.messages.push({role:'assistant',text:[msg,next?.text||(!result.materialBlocked?core.intakeMessage(s.goal,s.fields,s.skipped):'')].filter(Boolean).join('\n\n')});
    s.status=[...warnings,...failed.map(f=>f.name+': '+f.error)].join(' | ');s.files=failed.map(f=>f.file);s.input='';inp.value='';resizeInput();
    if(s.admin){
     try{const db=await backend();await db.saveMarcusDraft({goal:s.goal,fields:s.fields,skipped:s.skipped,question:s.question,next:next?.text||''});if(active())s.status=[s.status,'Rascunho privado salvo. Revise a ficha para concluir.'].filter(Boolean).join(' | ');}
@@ -217,18 +239,35 @@ function openMarcus(goal=''){
  };
  get('marcusReset').onclick=async()=>{if(s.busy)return;if((s.messages.length>1||Object.keys(s.fields).length||s.input||s.files.length)&&!confirm('Iniciar nova conversa e descartar o rascunho atual?'))return;marcusStopRecording(s,true);if(admin){s.busy=true;draw();try{const db=await backend();await db.deleteMarcusDraft();}catch{if(active()){s.busy=false;s.status='Não foi possível limpar o rascunho. Tente novamente.';draw();}return;}s.busy=false;if(!active())return;}marcusSession=marcusNewSession(goal,admin);dialog.close();openMarcus(goal);};
  function review(manual=false){
-  if(s.busy)return;const g=MARCUS_GOALS.includes(s.goal)?s.goal:goal||'atendimento';const seed=marcusSafeSeed(s.fields,g);
+  if(s.busy||s.preCaptureId)return;const g=MARCUS_GOALS.includes(s.goal)?s.goal:goal||'atendimento';const seed=marcusReviewSeed(s.fields,g);
+  if(seed.notes?.length>2000){s.status='As observações ultrapassam o limite de 2.000 caracteres. Revise o rascunho antes de transferir.';draw();return;}
   if(s.input||s.files.length){if(!confirm('Há uma mensagem ou material ainda não analisado. Abrir a ficha com os dados já identificados?'))return;}
   marcusStopRecording(s,true);marcusSession=null;dialog.close();if(g==='atendimento')start(g);else start(g,null,admin&&g==='comprar','ai',seed);
  }
+ if(admin)get('marcusSavePre').onclick=async()=>{
+  if(!active()||s.busy||!s.consent||s.preCaptureId)return;
+  if(s.input.trim()||s.files.length){s.status='Envie ou remova o material pendente antes de salvar.';draw();return;}
+  const data=marcusPreCapturePayload(s.fields);
+  if(data.notes.length>2000){s.status='As observações ultrapassam 2.000 caracteres. Use a ficha para revisar.';draw();return;}
+  s.busy=true;draw();
+  try{
+   const db=await backend();s.preCaptureId=await db.savePreCapture(data);
+   let draftCleared=true;try{await db.deleteMarcusDraft();}catch{draftCleared=false;}
+   s.status='Pré-captação salva na lista privada. Nada publicado.'+(draftCleared?'':' Rascunho não apagado; evite salvá-lo novamente.');
+   s.messages.push({role:'assistant',text:'Pré-captação salva. Você pode complementar os dados pela lista privada.'});
+   if(typeof reloadAdminData==='function')await reloadAdminData().catch(()=>{});
+   toast('Pré-captação salva.');
+  }catch{if(!s.preCaptureId)s.status='Não foi possível salvar a pré-captação. Tente novamente.';}
+  finally{s.busy=false;if(active())draw();}
+ };
  get('marcusManual').onclick=()=>review(true);get('marcusReview').onclick=()=>review();
  get('marcusClose').onclick=()=>{if(s.busy){if(!confirm('Interromper a análise? O rascunho salvo será preservado.'))return;marcusMedia?.then(m=>m.releaseLocalMedia()).catch(()=>{});s.modelReady=false;}dialog.close();};
  dialog.oncancel=e=>{if(s.busy){e.preventDefault();s.status='Aguarde a análise em andamento.';draw();}};
- dialog.onclose=()=>{marcusStopRecording(s,true);if(marcusSession===s&&s.busy){marcusSequence++;s.busy=false;}};
+ dialog.onclose=()=>{marcusStopRecording(s,true);if(marcusSession===s&&s.preCaptureId){marcusSession=null;}else if(marcusSession===s&&s.busy){marcusSequence++;s.busy=false;}};
  dialog.showModal();draw();
  (async()=>{try{const db=await backend();
   if(restoreDraft){
-   try{const saved=await db.loadMarcusDraft();if(active()&&saved&&(!goal||saved.goal===goal)&&saved.fields){if(MARCUS_GOALS.includes(saved.goal))s.goal=saved.goal;s.fields=marcusCleanFields(saved.fields,s.goal);s.skipped=Array.isArray(saved.skipped)?saved.skipped.filter(k=>Object.hasOwn(MARCUS_LABELS,k)):[];s.question=typeof saved.question==='string'?saved.question:'';s.messages.push({role:'assistant',text:'Retomei seu rascunho privado. '+(typeof saved.next==='string'?saved.next:'')});const core=await loadMarcusCore();if(active()){s.quick=core.questionOptions(s.question);draw();}}}catch{/* formulário manual permanece acessível */}
+   try{const saved=await db.loadMarcusDraft();if(active()&&saved&&(!goal||saved.goal===goal)&&saved.fields){if(MARCUS_GOALS.includes(saved.goal))s.goal=saved.goal;s.fields=marcusCleanFields(saved.fields,s.goal);s.skipped=Array.isArray(saved.skipped)?saved.skipped.filter(k=>Object.hasOwn(MARCUS_LABELS,k)):[];const core=await loadMarcusCore();if(active()){s.question=core.nextQuestion(s.goal,s.fields,s.skipped)?.key||'';s.messages.push({role:'assistant',text:'Retomei seu rascunho privado. '+core.intakeMessage(s.goal,s.fields,s.skipped)});s.quick=core.questionOptions(s.question);draw();}}}catch{/* formulário manual permanece acessível */}
   }
   await refreshMarcusPreferences();if(!active())return;s.available=marcusPreferencesLoaded&&marcusPreferences.enabled&&(admin||marcusPreferences.publicEnabled);if(marcusMedia){const media=await marcusMedia;s.modelReady=media.textModelReady();}s.status=s.available?'Assistente local disponível. '+(s.consent?'Envie um texto ou material.':'Autorize a leitura para começar.'):'Assistente desativado ou indisponível. O cadastro manual continua funcionando.';}catch{if(active())s.status='Assistente indisponível. O formulário manual continua funcionando.';}finally{if(active())draw();}})();
 }
