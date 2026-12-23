@@ -4,7 +4,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js';
 import {
   getFirestore, connectFirestoreEmulator, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
-  collection, query, where, serverTimestamp, writeBatch, runTransaction, onSnapshot,
+  collection, query, where, serverTimestamp, writeBatch, runTransaction, onSnapshot, deleteField,
 } from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js';
 import {
   getAuth, connectAuthEmulator, signInWithEmailAndPassword, signOut, onAuthStateChanged,
@@ -319,9 +319,9 @@ async function deletePhotos(owner) {
 }
 
 /* ----------------------- Vitrine: imóveis captados ----------------------- */
-// Só estes campos vão para a vitrine (inclui nome do condomínio, valor do condomínio, IPTU,
-// mobília e estado de conservação). Nome, telefone, endereço, CEP, quadra/lote, saldo devedor,
-// credor, documentos e observações nunca saem da pasta privada.
+// Lista positiva: características e condições do imóvel. Identificadores pessoais,
+// documentos, observações internas e comissão não são copiados para a vitrine.
+// Endereço, unidade e condições de saldo exigem autorização específica.
 const PUBLIC_FIELDS = [
   'type', 'publicCategory', 'district', 'city', 'value', 'financial', 'rooms', 'suites',
   'bathrooms', 'livingRooms', 'kitchens', 'laundries', 'parking', 'landArea', 'area',
@@ -329,6 +329,35 @@ const PUBLIC_FIELDS = [
   'development', 'condoFee', 'iptu', 'furnished', 'condition', 'builder', 'publicFeatures',
 ];
 
+// Somente estados padronizados: nunca texto livre nem anexos em docs/ocupação.
+const PUBLIC_OCCUPANCY=['Desocupado','Ocupado pelo proprietário','Locado','Em construção','Outro','Não se aplica'];
+const PUBLIC_DOCS=['Matrícula / escritura regularizada','Contrato de compra e venda','Em regularização','Inventário'];
+const PUBLIC_CORRECTION=['INCC','INCC-M','IPCA','IGP-M','CUB','TR','Sem correção'];
+function correctionStatus(r){
+ const v=String(r.correction||'').trim();
+ return r.publicTermsConsent===true&&['Ágio / cessão de direitos','Financiado / saldo devedor','Parcelado com construtora'].includes(r.financial)?PUBLIC_CORRECTION.find(x=>x.toLowerCase()===v.toLowerCase()):undefined;
+}
+function publicStatusFields(r){
+  const out={};
+  if(PUBLIC_OCCUPANCY.includes(r.occupancy))out.occupancy=r.occupancy;
+  if(PUBLIC_DOCS.includes(r.docs))out.docs=r.docs;
+  return out;
+}
+// Atualização de fichas existentes, sem republicar rascunhos nem tocar em fotos,
+// título, preço, textos livres ou autorizações. Lê novamente a origem no servidor.
+export async function refreshPublicListingStatus(id){
+  await auth.authStateReady();
+  if(auth.currentUser?.email!==ADMIN_EMAIL)throw Error('Acesso não autorizado.');
+  return runTransaction(db,async tx=>{
+    const leadRef=doc(db,'incomingLeads',id),listingRef=doc(db,'publicListings',id);
+    const [lead,listing]=await Promise.all([tx.get(leadRef),tx.get(listingRef)]);
+    const r=lead.exists()?leadFromDoc(lead):null;
+    if(!listing.exists()||!r||r.goal!=='vender'||r.publicConsent!==true||r.listingPublished!==true||['Concluído','Arquivado'].includes(r.status))return false;
+    const fields=publicStatusFields(r);
+    tx.update(listingRef,{occupancy:fields.occupancy??deleteField(),docs:fields.docs??deleteField(),publicCorrection:correctionStatus(r)??deleteField(),updatedAt:serverTimestamp()});
+    return true;
+  });
+}
 // Dados do anúncio, nunca dados de contato, documentos ou observações privadas.
 function publicDetailFields(r){
   const out={};
@@ -345,6 +374,7 @@ function publicDetailFields(r){
     }
     if(/^\d{4}-\d{2}-\d{2}$/.test(String(r.balanceDate||'')))add('publicBalanceDate','balanceDate',10);
     if(['Sim','Não','Em análise','Não sei'].includes(r.transfer))add('publicTransfer','transfer',20);
+    const correction=correctionStatus(r);if(correction)out.publicCorrection=correction;
   }
   return out;
 }
@@ -370,7 +400,7 @@ export async function syncListing(r, photos, publish) {
     if (v === undefined || v === null || v === '') continue;
     data[k] = String(v).slice(0, ['publicDescription','publicFeatures'].includes(k) ? 2000 : 200);
   }
-  Object.assign(data, publicDetailFields(r));
+  Object.assign(data, publicStatusFields(r), publicDetailFields(r));
   data.featured = r.featured === true;
   data.cover = photos[0] || '';
   data.photoCount = photos.length;

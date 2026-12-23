@@ -98,9 +98,12 @@ try {
   await check('admin remove pré-captação',assertSucceeds(deleteDoc(doc(admin,'preCaptures',pendingId))));
 
   console.log('Vitrine pública:');
-  const listing = { type: 'Casa', publicCategory: 'residencial', district: 'Jardim Europa', city: 'Rio Verde', value: '500000', featured: false, cover: '', photoCount: 0, publicVideos: [], development: 'Residencial Teste', condoFee: '450', iptu: '1200', furnished: 'Semimobiliado', condition: 'Bom' };
+  const listing = { type: 'Casa', publicCategory: 'residencial', district: 'Jardim Europa', city: 'Rio Verde', value: '500000', featured: false, cover: '', photoCount: 0, publicVideos: [], development: 'Residencial Teste', condoFee: '450', iptu: '1200', furnished: 'Semimobiliado', condition: 'Bom', occupancy:'Desocupado',docs:'Contrato de compra e venda' };
   await check('visitante NÃO publica imóvel', assertFails(setDoc(doc(visitor, 'publicListings', leadId), listing)));
   await check('admin NÃO publica nome/telefone na vitrine', assertFails(setDoc(doc(admin, 'publicListings', leadId), { ...listing, name: 'Pessoa', phone: '64999999999' })));
+  await check('admin NÃO publica CPF na vitrine', assertFails(setDoc(doc(admin, 'publicListings', leadId), {...listing, cpf:'123.456.789-00'})));
+  await check('admin NÃO publica texto privado em situação documental', assertFails(setDoc(doc(admin, 'publicListings', leadId), {...listing, docs:'Contrato de Pessoa com CPF 123.456.789-00'})));
+  await check('admin NÃO publica ocupação com nome pessoal', assertFails(setDoc(doc(admin, 'publicListings', leadId), {...listing, occupancy:'Ocupado pelo cliente Fulano'})));
   await check('admin NÃO publica saldo devedor na vitrine', assertFails(setDoc(doc(admin, 'publicListings', leadId), { ...listing, balance: '100000' })));
   await check('admin NÃO publica quadra/lote na vitrine', assertFails(setDoc(doc(admin, 'publicListings', leadId), { ...listing, block: '3', lot: '12' })));
   await check('admin NÃO publica endereço na vitrine', assertFails(setDoc(doc(admin, 'publicListings', leadId), { ...listing, address: 'Rua X' })));
@@ -109,7 +112,7 @@ try {
   await check('ADMIN publica galeria acima de dez fotos',assertSucceeds(setDoc(doc(admin,'publicListings',leadId),{...listing,photoCount:13,photoFrames:Array.from({length:13},()=>({fit:'contain',x:50,y:50,zoom:1}))})));
   await check('regras ainda rejeitam enquadramento fora de lista',assertFails(setDoc(doc(admin,'publicListings',leadId),{...listing,photoFrames:'inválido'})));
 
-  const extendedListing={...listing,builder:'Construtora Teste',publicFeatures:'Área de lazer',publicAddress:'Avenida Teste',publicNumber:'100',publicCep:'75912-500',publicUnit:'Andar 4',publicBalance:'100000',publicInstallment:'1500'};
+  const extendedListing={...listing,builder:'Construtora Teste',publicFeatures:'Área de lazer',publicAddress:'Avenida Teste',publicNumber:'100',publicCep:'75912-500',publicUnit:'Andar 4',publicBalance:'100000',publicInstallment:'1500',publicCorrection:'INCC'};
   await check('endereço exato exige autorização específica',assertFails(setDoc(doc(admin,'publicListings',leadId),{...listing,publicAddress:'Avenida Teste'})));
   await check('unidade exige autorização específica',assertFails(setDoc(doc(admin,'publicListings',leadId),{...listing,publicUnit:'Andar 4'})));
   await check('saldo exige autorização específica',assertFails(setDoc(doc(admin,'publicListings',leadId),{...listing,publicBalance:'100000'})));
@@ -147,3 +150,4 @@ try {
 } finally {
   await env.cleanup();
 }
+
