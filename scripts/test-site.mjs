@@ -101,8 +101,20 @@ try {
   await visitor.locator('#captureM2Manual').click();
   await visitor.fill(f+'[name=value]','650000');
   await visitor.selectOption(f+'[name=financial]','Ágio / cessão de direitos');
-  if(!(await visitor.locator('#captureM2Apply').isDisabled()))throw Error('Total do imóvel não pode virar ágio.');
+  if(await visitor.locator('#captureM2Apply').isDisabled())throw Error('Calculadora deve permitir aplicar valor pedido de ágio explicitamente.');
+  await visitor.selectOption('#captureM2Mode','integral');
+  if(!await visitor.locator('#captureM2Apply').isDisabled())throw Error('Não deve presumir saldo devedor ausente.');
+  await visitor.fill(f+'[name=balance]','100000');
+  await visitor.click('#captureM2Apply');
+  if(await visitor.locator(f+'[name=value]').inputValue()!=='260.000,00')throw Error('Valor integral não deduziu saldo corretamente.');
+  await visitor.fill(f+'[name=balance]','120000');
+  if(!await visitor.locator('#captureM2Manual').isVisible())throw Error('Alteração do saldo precisa nova confirmação.');
+  await visitor.selectOption('#captureM2Mode','pedido');
+  await visitor.click('#captureM2Apply');
+  if(await visitor.locator(f+'[name=value]').inputValue()!=='360.000,00')throw Error('Valor pedido não pode deduzir saldo separado.');
+  await visitor.fill(f+'[name=balance]','');
   await visitor.selectOption(f+'[name=financial]','Quitado');
+  await visitor.fill(f+'[name=value]','650000');
   ok('cálculo por m², confirmação, valor manual e proteção do ágio');
 
 
@@ -394,9 +406,17 @@ try {
   await admin.click('#detailForm #detailM2Apply');
   if(await admin.locator('#detailForm [name=value]').inputValue()!=='324.000,00')throw Error('Cálculo por m² não aplicado na edição.');
   await admin.fill('#detailForm [name=value]','650000');
-  await admin.selectOption('#detailForm [name=financial]','Ágio / cessão de direitos');
-  if(!await admin.locator('#detailForm #detailM2Apply').isDisabled())throw Error('Painel aplicou preço total como ágio.');
+  await admin.selectOption('#detailForm [name=financial]','Financiado / saldo devedor');
+  if(await admin.locator('#detailForm #detailM2Apply').isDisabled())throw Error('Calculadora não pode estar bloqueada para financiado.');
+  await admin.click('#detailForm #detailM2Apply');
+  if(await admin.locator('#detailForm [name=value]').inputValue()!=='324.000,00')throw Error('Valor pedido financiado não foi aplicado.');
+  await admin.selectOption('#detailForm #detailM2Mode','integral');
+  await admin.fill('#detailForm [name=balance]','100000');
+  await admin.click('#detailForm #detailM2Apply');
+  if(await admin.locator('#detailForm [name=value]').inputValue()!=='224.000,00')throw Error('Valor integral financiado não deduziu saldo.');
   await admin.selectOption('#detailForm [name=financial]','Quitado');
+  await admin.fill('#detailForm [name=value]','650000');
+  await admin.fill('#detailForm [name=balance]','');
   ok('calculadora por m² também na edição administrativa com opção manual');
 
   await admin.locator('#detailForm details',{hasText:'Características'}).locator('summary').click();
@@ -511,6 +531,13 @@ try {
   for (const t of ['Residencial Teste Vitrine', '360 m²', 'Sem mobília', 'Condomínio', 'IPTU', 'Localização', 'Avenida Alfredo Leão de Moraes, 100', '75912-500', 'Área de lazer e acabamento de teste','Ocupação','Desocupado','Situação documental','Contrato de compra e venda']) if (!facts.includes(t)) throw new Error('Faltou na vitrine: ' + t);
   for (const secret of ['Fulano','98888','7777']) if(facts.includes(secret))throw Error('Dado privado na ficha pública: '+secret);
   ok('ficha pública mostra endereço autorizado, CEP e diferenciais sem dados pessoais');
+  const priceLabels=await visitor2.evaluate(()=>{
+    const r={id:'ficticio',type:'Casa',city:'Rio Verde',district:'Bairro teste',value:'633440',financial:'Financiado / saldo devedor'};
+    return {price:listingPrice(r),details:publicPropertyDetails(r,true),card:listingCard(r),quitado:listingPrice({...r,financial:'Quitado'}),agio:listingPrice({...r,financial:'Ágio / cessão de direitos'}),missing:listingPrice({...r,value:''})};
+  });
+  if(!priceLabels.price.includes('633.440,00')||priceLabels.price.includes('proprietário')||!priceLabels.details.includes('Valor anunciado (sem saldo devedor)')||!priceLabels.card.includes('Saldo devedor à parte')||priceLabels.card.includes('ao proprietário')||priceLabels.quitado!==priceLabels.price||!priceLabels.agio.includes('ágio')||priceLabels.missing!=='Valor sob consulta')throw Error('Preço público não ficou limpo ou as condições comerciais não estão claras.');
+  ok('preço público de imóvel financiado sem sufixo ao proprietário e com saldo separado');
+
   const reference=await visitor2.evaluate(()=>publicPropertyDetails({type:'Apartamento',city:'Rio Verde',development:'Seven Europa',district:'Jardim Europa',address:'Endereço particular não autorizado',cep:'00000-000',phone:'Telefone privado',name:'Nome privado',balance:'999999'},true));
   if(!reference.includes('Avenida Alfredo Leão de Moraes')||!reference.includes('75912-500')||!reference.includes('referência')||['Endereço particular não autorizado','00000-000','Telefone privado','Nome privado','999999'].some(x=>reference.includes(x)))throw Error('Referência pública do empreendimento incorreta ou vazamento de campo privado.');
   ok('referência pública do empreendimento não usa endereço ou dados pessoais privados');
