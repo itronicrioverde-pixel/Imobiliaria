@@ -8,7 +8,8 @@
     "build": "node scripts/build.mjs",
     "test:rules": "firebase emulators:exec --only firestore --project demo-imobiliaria \"node scripts/test-rules.mjs\"",
     "deploy": "firebase deploy --only hosting,firestore:rules --project imobiliario-e62c6",
-    "test:site": "firebase emulators:exec --only firestore,auth --project demo-imobiliaria \"node scripts/test-site.mjs\""
+    "test:site": "firebase emulators:exec --only firestore,auth --project demo-imobiliaria \"node scripts/test-site.mjs\" && npm run test:marcus-ui",
+    "test:marcus-ui": "node scripts/test-marcus-ui.cjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",

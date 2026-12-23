@@ -239,6 +239,7 @@ try {
   await admin.click('#adminMarcus');
   await admin.locator('#marcusStatus',{hasText:'Assistente local disponível'}).waitFor({timeout:20000});
   await admin.locator('#marcusMessages',{hasText:'Retomei seu rascunho privado'}).waitFor();
+  await admin.click('#marcusSettingsToggle');
   await admin.uncheck('#marcusEnabled');
   await admin.locator('#marcusStatus',{hasText:'Assistente desativado'}).waitFor();
   if(await admin.locator('#marcusSend').isEnabled())throw Error('Assistente ativo após desligar.');
