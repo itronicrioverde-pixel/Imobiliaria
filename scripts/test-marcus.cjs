@@ -5,14 +5,14 @@ test('separa ágio, saldo, parcelas e balões sem confundir quantidades',async()
 const {deterministicExtract:d}=await load();
 const r=d({text:'Quero vender apartamento; Empreendimento: Seven Europa; Bairro: Jardim Europa; Cidade: Rio Verde; ágio de 150 mil; saldo devedor 350.000; parcelas 46/180; valor de cada parcela 2.500; balões 4/15; valor de cada balão 10 mil'});
 for(const [k,v] of Object.entries({type:'Apartamento',development:'Seven Europa',city:'Rio Verde',district:'Jardim Europa',financial:'Ágio / cessão de direitos',value:'150000',balance:'350000',installment:'2500',installmentPaid:'46',installmentTotal:'180',balloonAmount:'10000',balloonPaid:'4',balloonTotal:'15'}))assert.equal(r.fields[k],v,k);
-assert.equal(r.next.key,'occupancy');
+assert.equal(r.next,null);
 });
 test('respostas guiadas e campos desconhecidos',async()=>{
 const {deterministicExtract:d}=await load();
 let r=d({goal:'vender',fields:{type:'Apartamento'},question:'city',text:'Rio Verde'});
-assert.equal(r.fields.city,'Rio Verde');assert.equal(r.next.key,'district');
-r=d({...r,question:'district',text:'não sei'});assert.deepEqual(r.skipped,['district']);assert.equal(r.next.key,'financial');
-r=d({...r,question:'financial',text:'Quitado'});assert.equal(r.fields.financial,'Quitado');assert.equal(r.next.key,'occupancy');
+assert.equal(r.fields.city,'Rio Verde');assert.equal(r.next,null);
+r=d({...r,question:'district',text:'não sei'});assert.deepEqual(r.skipped,['district']);assert.equal(r.next,null);
+r=d({...r,question:'financial',text:'Quitado'});assert.equal(r.fields.financial,'Quitado');assert.equal(r.next,null);
 });
 test('não substitui dados existentes sem correção explícita',async()=>{
 const {deterministicExtract:d}=await load();
@@ -119,4 +119,50 @@ test('preço total não é ágio e IA não usa número de outro campo',async()=>
  assert.equal(base.fields.value,undefined);assert.equal(base.fields.balance,'200000');
  const extra=c(base,'saldo devedor: 200.000',{fields:{value:{value:'200000',evidence:'saldo devedor: 200.000'}}});
  assert.equal(extra.fields.value,undefined);
+});
+
+test('uma ficha Markdown de terreno é interpretada de uma vez, sem entrevista e sem presumir regularidade',async()=>{
+ const {deterministicExtract:d,pendingFields,intakeMessage}=await load();
+ const r=d({text:`**Dados do imóvel**
+- Nome do empreendimento: Área Teste – Parte X
+- Cidade: Rio Verde – GO
+- Bairro: Setor Exemplo – Industrial
+- Endereço: Rua Fictícia
+- Quadra/Lote: Parte X
+- Metragem: **2.345,50 m²**
+- Frente: 32,75 m
+- Fundo: 71,25 m
+- Lateral direita: 73,19 m
+- Lateral esquerda: 62,10 m
+- Quantidade de quartos e suítes: Não se aplica
+- Vagas de garagem: Não se aplica
+- Principais diferenciais: Frente ampla e matrícula individualizada.
+**Documentação**
+- Proprietário conforme matrícula: Proprietário Fictício
+- Matrícula: 000.123
+- Zoneamento indicado no croqui: Zona Teste 3`,hints:{name:'Incorreto',type:'Casa',city:'Incorreto'}});
+ const expected={goal:'vender',type:'Terreno ou lote',development:'Área Teste – Parte X',city:'Rio Verde',district:'Setor Exemplo – Industrial',address:'Rua Fictícia',lot:'Parte X',landArea:'2345.5',frontage:'32.75',rear:'71.25',rightSide:'73.19',leftSide:'62.1',ownerName:'Proprietário Fictício',registry:'000.123',zoning:'Zona Teste 3'};
+ assert.equal(r.goal,expected.goal);delete expected.goal;
+ for(const [k,v] of Object.entries(expected))assert.equal(r.fields[k],v,k);
+ assert.deepEqual(r.skipped,['rooms','suites','parking']);
+ for(const k of ['rooms','suites','parking','phone','name','financial','docs','value'])assert.equal(r.fields[k],undefined,k);
+ assert.match(r.fields.notes,/Não se aplica/);assert.equal(r.next,null);
+ assert.deepEqual(pendingFields(r.goal,r.fields,r.skipped),['value','financial','phone']);
+ assert.match(intakeMessage(r.goal,r.fields,r.skipped),/Para complementar depois/);
+});
+test('rótulos separados por ponto e vírgula não absorvem o próximo campo',async()=>{
+ const {deterministicExtract:d}=await load();
+ const r=d({goal:'vender',text:'Cidade: Rio Verde; Bairro: Setor Exemplo; Endereço: Alameda Teste'});
+ assert.equal(r.fields.city,'Rio Verde');assert.equal(r.fields.district,'Setor Exemplo');assert.equal(r.fields.address,'Alameda Teste');
+});
+
+test('revisão e pré-captação privadas preservam os dados adicionais sem gerar consentimento',()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+ const ctx={};vm.createContext(ctx);
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/marcus.js'),'utf8'),ctx);
+ const raw={type:'Terreno ou lote',city:'Rio Verde',landArea:'2345.5',ownerName:'Proprietário Fictício',name:'Contato Fictício',phone:'(64) 99999-0000',registry:'000.123',frontage:'32.75',zoning:'Zona Exemplo',address:'Rua Teste',notes:'Quartos: Não se aplica'};
+ const seed=ctx.marcusReviewSeed(raw,'vender');
+ assert.equal(seed.landArea,'2345.5');assert.equal(seed.name,'Contato Fictício');assert.equal(seed.consent,false);assert.equal(seed.publicConsent,false);assert.match(seed.notes,/Matrícula: 000\.123/);assert.match(seed.notes,/Frente \(m\): 32\.75/);assert.match(seed.notes,/Proprietário conforme matrícula: Proprietário Fictício/);
+ const pre=ctx.marcusPreCapturePayload(raw);
+ assert.equal(pre.name,'Proprietário Fictício');assert.equal(pre.phone,undefined);assert.equal(pre.status,'Aguardando informações');assert.equal(pre.value,undefined);assert.equal(pre.financial,undefined);assert.match(pre.notes,/Contato Fictício/);assert.match(pre.notes,/99999-0000/);assert.match(pre.notes,/Endereço: Rua Teste/);
 });
