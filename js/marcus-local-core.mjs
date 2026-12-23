@@ -7,6 +7,8 @@ const FIELDS={
  district:{label:'Bairro / setor',max:120},development:{label:'Empreendimento / condomínio',max:120},
  address:{label:'Rua / avenida',max:120},cep:{label:'CEP',max:9},block:{label:'Quadra',max:100},lot:{label:'Lote',max:100},floor:{label:'Andar / unidade',max:100},
  builder:{label:'Construtora / incorporadora',max:120},
+ frontage:{label:'Frente (m)',num:'decimal'},rear:{label:'Fundo (m)',num:'decimal'},rightSide:{label:'Lateral direita (m)',num:'decimal'},leftSide:{label:'Lateral esquerda (m)',num:'decimal'},
+ ownerName:{label:'Proprietário conforme matrícula',max:120},registry:{label:'Matrícula informada',max:100},zoning:{label:'Zoneamento informado (a validar)',max:180},
  rooms:{label:'Dormitórios',num:'int'},suites:{label:'Suítes',num:'int'},bathrooms:{label:'Banheiros',num:'int'},livingRooms:{label:'Salas',num:'int'},kitchens:{label:'Cozinhas',num:'int'},laundries:{label:'Lavanderias',num:'int'},parking:{label:'Vagas',num:'int'},
  area:{label:'Área construída (m²)',num:'decimal'},landArea:{label:'Metragem (m²)',num:'decimal'},
  occupancy:{label:'Ocupação',choices:['Desocupado','Ocupado pelo proprietário','Locado','Em construção','Outro','Não se aplica','Não sei informar']},
@@ -23,7 +25,7 @@ const FIELDS={
  permuta:{label:'Aceita permuta',choices:['Sim','Não']},entry:{label:'Entrada disponível (R$)',num:'decimal'},payment:{label:'Pagamento',choices:['À vista','Financiamento','Permuta','Flexível','A definir']},
  objective:{label:'Objetivo de investimento',choices:['Renda com aluguel','Valorização','Lançamentos','Diversificação','A definir']},relationship:{label:'Vínculo',choices:['Proprietário','Representante autorizado','Outro','A confirmar']},notes:{label:'Observações',max:2000}
 };
-const sellerOnly=new Set(['address','cep','block','lot','floor','builder','occupancy','condition','financial','balance','installment','installmentPaid','installmentTotal','remaining','balloonAmount','balloonPaid','balloonTotal','creditor','arrears','balanceDate','correction','transfer','condoFee','iptu','docs','permuta','relationship']);
+const sellerOnly=new Set(['frontage','rear','rightSide','leftSide','ownerName','registry','zoning','address','cep','block','lot','floor','builder','occupancy','condition','financial','balance','installment','installmentPaid','installmentTotal','remaining','balloonAmount','balloonPaid','balloonTotal','creditor','arrears','balanceDate','correction','transfer','condoFee','iptu','docs','permuta','relationship']);
 const buyerOnly=new Set(['entry','payment','objective']);
 const MAX_FILES=3, MAX_BYTES=220*1024*1024, MAX_SMALL_BYTES=6*1024*1024;
 const MIME=new Set(['image/jpeg','image/png','image/webp','application/pdf','audio/mpeg','audio/mp3','audio/x-m4a','audio/mp4','audio/aac','audio/wav','audio/x-wav','audio/ogg','audio/webm','audio/flac','audio/3gpp']);
@@ -44,18 +46,20 @@ function cleanFields(raw,goal){
  }
  return output;
 }
+// Captação em lote: dados ausentes são pendências, não uma entrevista.
 function nextQuestion(goal,fields,skipped=[]){
  if(!GOALS.includes(goal))return {key:'goal',text:'Você quer captar um imóvel para vender, cadastrar um comprador ou um investidor?'};
- const required=goal==='vender'?['type','city','district','financial','occupancy','furnished','relationship','name','phone']:['type','city','name','phone'];
- const priority=goal==='vender'?['development','landArea','value']:['development','district','value','entry','payment',...(goal==='investir'?['objective']:[])];
- if(goal==='vender'&&['Ágio / cessão de direitos','Financiado / saldo devedor','Parcelado com construtora'].includes(fields.financial)){
-  priority.push('balance','installment');
-  if(fields.financial==='Ágio / cessão de direitos')priority.push('installmentPaid','installmentTotal','balloonAmount','balloonPaid','balloonTotal');
-  else priority.push('remaining');
- }
- const k=[...required,...priority].find(k=>!Object.hasOwn(fields,k)&&!skipped.includes(k));
- const prompts={name:'Qual é o nome completo do responsável?',phone:'Qual é o WhatsApp com DDD?',type:'Qual é o tipo de imóvel?',city:'Em qual cidade fica o imóvel?',district:'Qual é o bairro ou setor?',financial:'Qual é a situação financeira do imóvel?',occupancy:'O imóvel está ocupado, desocupado, locado ou em construção?',furnished:'O imóvel tem mobília?',relationship:'Qual é o vínculo da pessoa com o imóvel?',development:'Qual é o nome do empreendimento ou condomínio?',landArea:'Qual é a metragem do imóvel, em m²?',value:goal==='vender'?(fields.financial==='Ágio / cessão de direitos'?'Qual é o valor do ágio?':'Qual é o valor pedido?'):'Qual é o orçamento máximo?',balance:'Qual é o saldo devedor atual?',installment:'Qual é o valor de cada parcela?',installmentPaid:'Quantas parcelas já foram pagas?',installmentTotal:'Quantas parcelas foram contratadas?',balloonAmount:'Qual é o valor de cada balão? Se não houver, informe zero.',balloonPaid:'Quantos balões já foram pagos?',balloonTotal:'Quantos balões foram contratados?',remaining:'Quantas parcelas ainda faltam?',entry:'Qual é a entrada disponível?',payment:'Qual é a forma de pagamento pretendida?',objective:'Qual é o objetivo do investimento?'};
- return k?{key:k,text:prompts[k]||'Informe: '+FIELDS[k].label+'.'}:null;
+ return null;
+}
+export function pendingFields(goal,fields,skipped=[]){
+ const keys=goal==='vender'?['type','city','district',...(fields.type==='Terreno ou lote'?['landArea']:[]),'value','financial','phone']:goal==='comprar'||goal==='investir'?['type','city','value','name','phone']:[];
+ return keys.filter(k=>!Object.hasOwn(fields,k)&&!skipped.includes(k));
+}
+export function intakeMessage(goal,fields,skipped=[]){
+ if(!GOALS.includes(goal))return '';
+ if(!Object.keys(fields).length)return 'Ainda não encontrei dados claros do imóvel. Cole a descrição completa ou envie um material.';
+ const pending=pendingFields(goal,fields,skipped);
+ return pending.length?'Ficha preenchida com os dados informados. Para complementar depois: '+pending.map(k=>k==='value'?(goal==='vender'?'valor pedido':'orçamento'):FIELDS[k].label.toLowerCase()).join(', ')+'. Você já pode revisar a ficha.':'Ficha preenchida. Você já pode revisar os dados.';
 }
 export function questionOptions(key){
  if(key==='goal')return ['Vender','Comprar','Investir'];
@@ -122,13 +126,49 @@ export function inferGoal(raw,existing=''){
  if(/\b(?:quero vender|vender|venda|proprietario|captar imovel|captacao|agio)\b/.test(t))hits.push('vender');
  if(/\b(?:quero comprar|comprar|comprador|procuro|procurando|busco|aguardando imovel)\b/.test(t))hits.push('comprar');
  if(/\b(?:quero investir|investidor|investir|investimento)\b/.test(t))hits.push('investir');
- return hits.length===1?hits[0]:'';
+ return hits.length===1?hits[0]:hits.length===0&&/\bdados do imovel\b/.test(t)?'vender':'';
 }
+// Aceita listas copiadas do WhatsApp, Markdown, texto livre e formulários rotulados.
+const normalizeIntake=raw=>String(raw||'').replace(/\r\n?/g,'\n').replace(/\*\*([^*]+)\*\*/g,'$1').replace(/__([^_]+)__/g,'$1').replace(/^\s*[-•▪–]\s+/gm,'').trim();
+const LABEL_MAP={
+ 'nome do empreendimento':'development','empreendimento':'development','condominio':'development',
+ 'cidade':'city','bairro':'district','setor':'district','endereco':'address','rua':'address',
+ 'quadra/lote':'lot','quadra / lote':'lot','quadra':'block','lote':'lot',
+ 'principais diferenciais':'features','diferenciais':'features','caracteristicas e diferenciais':'features',
+ 'frente':'frontage','fundo':'rear','lateral direita':'rightSide','lateral esquerda':'leftSide',
+ 'proprietario conforme matricula':'ownerName','proprietario na matricula':'ownerName','matricula':'registry','matricula do imovel':'registry',
+ 'zoneamento indicado no croqui':'zoning','zoneamento':'zoning'
+};
+const NA=/^(?:nao se aplica|n\/a|nao aplicavel)[.!]?$/;
+function structuredIntake(raw){
+ const patch={},skipped=[],notApplicable=[],found=new Map();let labeled=0;
+ for(const line of raw.split(/\n|;\s*(?=[\p{L}][^;:\n]{1,60}:)/u)){
+  const m=line.match(/^\s*([^:]{2,85})\s*:\s*(.+?)\s*$/);if(!m)continue;
+  const key=fold(m[1]).trim(),value=m[2].trim();
+  if(/^(?:quantidade de )?(?:quartos? e suites?|dormitorios? e suites?)$/.test(key)&&NA.test(fold(value))){skipped.push('rooms','suites');notApplicable.push('Quartos e suítes: Não se aplica');labeled++;continue;}
+  if(/^(?:quantidade de )?vagas?(?: de garagem)?$/.test(key)&&NA.test(fold(value))){skipped.push('parking');notApplicable.push('Vagas de garagem: Não se aplica');labeled++;continue;}
+  const k=LABEL_MAP[key];if(!k)continue;labeled++;
+  if(NA.test(fold(value))||skipText.test(fold(value))){skipped.push(k);continue;}
+  if(/\b(?:cpf|rg|senha|conta bancaria)\b/.test(fold(value)))continue;
+  let v=['features','zoning'].includes(k)?value:value.split(';')[0].trim();
+  if(['frontage','rear','rightSide','leftSide'].includes(k)){v=numberBR(value.replace(/\s*(?:m|metros?)\s*$/i,''));if(!v)continue;}
+  if(k==='city')v=v.replace(/\s*[-–—/]\s*GO\s*$/i,'').trim();
+  // Matrícula só é identificador informado: não equivale a regularidade documental.
+  if(k==='registry'&&!/^[\d.\-/? ]{1,60}$/.test(v))continue;
+  if(!found.has(k))found.set(k,new Set());found.get(k).add(v);
+ }
+ const conflicts=[];
+ for(const [k,values] of found){if(values.size===1)patch[k]=[...values][0];else conflicts.push(k);}
+ return {patch,skipped,notApplicable,labeled,conflicts};
+}
+export const isStructuredIntake=raw=>structuredIntake(normalizeIntake(raw)).labeled>=2;
 export function deterministicExtract({goal='',fields={},text='',question='',skipped=[],hints={},material=false}){
- const raw=String(text).trim().slice(0,250000),t=fold(raw),g=inferGoal(raw,goal),patch={};
+ const raw=normalizeIntake(String(text).slice(0,250000)),t=fold(raw),g=inferGoal(raw,goal),patch={};
+ const structured=structuredIntake(raw);
+ if(!material&&isInventoryMaterial(raw))return {...mergeResult({goal:g,fields,skipped},{goal:g,fields:{}}),message:'O texto parece uma tabela com múltiplas unidades. Identifique um imóvel específico; não utilizei preços ou estoque.',materialBlocked:true,mode:'guided'};
  // Sugerir dados do leitor de voz já existente, sem confiar em preço genérico ou campos de publicação.
  for(const k of ['name','phone','type','city','district','development','financial','permuta','landArea','rooms','suites','bathrooms','parking','livingRooms','kitchens','laundries','occupancy','furnished','relationship','payment']){
-  if(typeof hints[k]==='string'&&hints[k])patch[k]=hints[k];
+  if(structured.labeled<2&&typeof hints[k]==='string'&&hints[k])patch[k]=hints[k];
  }
  const labels={
   value:g==='vender'?(fields.financial==='Ágio / cessão de direitos'||/\bagio\b/.test(t)?'valor do agio|agio':'valor de venda|valor pedido|valor informado|preco de venda|preco total|preco'):'orcamento maximo|orcamento|ate|valor maximo',
@@ -177,10 +217,17 @@ export function deterministicExtract({goal='',fields={},text='',question='',skip
  const date=raw.match(/(?:data (?:de referência )?do saldo|saldo em)\s*[:=-]?\s*(\d{2})[/.-](\d{2})[/.-](\d{4})/i);
  if(date){const iso=date[3]+'-'+date[2]+'-'+date[1];const d=new Date(iso+'T00:00:00Z');if(!Number.isNaN(+d)&&d.toISOString().slice(0,10)===iso)patch.balanceDate=iso;}
  if(/\brio verde\b/.test(t)&&!patch.city)patch.city='Rio Verde';
+ Object.assign(patch,structured.patch);
+ if(structured.notApplicable.length){patch.notes=[patch.notes,...structured.notApplicable].filter(Boolean).join('\n');}
+ // Uma planta de terreno com confrontações e ambientes expressamente não aplicáveis é uma sugestão de tipo, não uma certidão de uso.
+ const inferredLand=!explicitChoices.type&&g==='vender'&&patch.lot&&patch.landArea&&['frontage','rear','rightSide','leftSide'].filter(k=>patch[k]).length>=2&&(structured.skipped.includes('rooms')||structured.skipped.includes('parking'));
+ if(inferredLand)patch.type='Terreno ou lote';
  const cep=raw.match(/\bCEP\s*[:=-]?\s*(\d{5}-?\d{3})\b/i);if(cep)patch.cep=cep[1];
  if(!patch.type){const matches=[];for(const [type,re] of [['Apartamento',/\b(?:apartamento|apto|studio)\b/],['Casa',/\bcasa\b/],['Terreno ou lote',/\b(?:terreno|lote)\b/],['Imóvel comercial',/\b(?:sala comercial|imovel comercial)\b/],['Imóvel rural',/\b(?:fazenda|chacara|sitio)\b/],['Imóvel industrial',/\b(?:galpao|imovel industrial)\b/]])if(re.test(t))matches.push(type);if(matches.length===1)patch.type=matches[0];}
  if(g==='vender'&&!patch.financial){if(/\bagio\b/.test(t)&&!/\b(?:sem|nao e|nao tem)\s+agio\b/.test(t))patch.financial='Ágio / cessão de direitos';else if(/\bquitad[oa]\b/.test(t)&&!/\bnao\s+(?:esta\s+)?quitad[oa]\b/.test(t))patch.financial='Quitado';else if(/\b(?:financiad[oa]|financiamento ativo)\b/.test(t)&&!/\bnao\s+financiad[oa]\b/.test(t))patch.financial='Financiado / saldo devedor';else if(/\bparcelad[oa] com (?:a )?construtora\b/.test(t))patch.financial='Parcelado com construtora';}
- let skippedOut=[...skipped];
+ let skippedOut=[...skipped,...structured.skipped];
+ for(const k of structured.skipped)if(!Object.hasOwn(fields,k))delete patch[k];
+ for(const k of structured.conflicts)delete patch[k];
  if(!material&&skipText.test(t)&&Object.hasOwn(FIELDS,question))skippedOut.push(question);
  else if(!material&&question&&question!=='goal'&&!Object.hasOwn(patch,question)){
   const a=directAnswer(question,raw);if(a!==undefined)patch[question]=a;
@@ -190,7 +237,7 @@ export function deterministicExtract({goal='',fields={},text='',question='',skip
  const sanitized=cleanFields(patch,g);
  for(const k of Object.keys(sanitized))if(Object.hasOwn(fields,k)&&k!==question&&!correction&&fields[k]!==sanitized[k])delete sanitized[k];
  const merged=mergeResult({goal:g,fields,skipped:skippedOut},{goal:g,fields:sanitized});
- return {...merged,message:'',mode:'guided'};
+ return {...merged,message:[inferredLand&&!fields.type?'Tipo sugerido: terreno ou lote, pelas metragens e características informadas.':'',structured.conflicts.length?'Confira os dados divergentes na ficha: '+structured.conflicts.map(k=>FIELDS[k].label).join(', ')+'.':''].filter(Boolean).join(' '),mode:'guided'};
 }
 // O modelo de linguagem só pode sugerir valores com trecho de evidência legível.
 // Valores monetários/numéricos são aceitos apenas se o número estiver no trecho informado.
@@ -202,7 +249,7 @@ export function combineLocalModel(base,raw,model){
    const ev=fold(y.evidence).trim();if(ev.length<2||ev.length>180||!source.includes(ev))continue;
    const spec=FIELDS[k],v=y.value.trim();
    if(spec.num){const supported=deterministicExtract({goal:base.goal,fields:{},text:y.evidence,material:true}).fields[k];if(supported!==v)continue;}
-   else if(!spec.choices){if(!ev.includes(fold(v)))continue;if(['name','phone','cep','block','lot','floor','builder','address','city','district','development','creditor','balanceDate','correction','notes'].includes(k)&&deterministicExtract({goal:base.goal,fields:{},text:y.evidence,material:true}).fields[k]!==v)continue;}
+   else if(!spec.choices){if(!ev.includes(fold(v)))continue;if(['ownerName','registry','zoning','name','phone','cep','block','lot','floor','builder','address','city','district','development','creditor','balanceDate','correction','notes'].includes(k)&&deterministicExtract({goal:base.goal,fields:{},text:y.evidence,material:true}).fields[k]!==v)continue;}
    else if(spec.choices){const ans=deterministicExtract({goal:base.goal,fields:{},text:y.evidence,material:true}).fields[k]||directAnswer(k,y.evidence);if(ans!==v)continue;}
    patch[k]=v;
   }
@@ -225,15 +272,15 @@ export function isInventoryMaterial(raw){
 }
 const marketing=raw=>/\b(?:perspectiva ilustrativa|material ilustrativo|imagens ilustrativas|book digital|pre-lancamento|caderno de plantas)\b/.test(fold(raw));
 export function mergeMaterials(base,materials){
- const candidates=new Map(), blocked=[],conflicts=[],blockedFields=[];
+ const candidates=new Map(), blocked=[],conflicts=[],blockedFields=[],skipped=[];
  for(const item of materials||[]){
   const raw=String(item?.text||'').trim();if(!raw)continue;
   if(isInventoryMaterial(raw)){blocked.push(item.name||'Tabela');continue;}
   const r=deterministicExtract({goal:base.goal,fields:{},text:raw,material:true});
-  const values={...r.fields};
+  const values={...r.fields};skipped.push(...r.skipped);
   if(!values.development&&typeof item.hints?.development==='string')values.development=item.hints.development;
   // Contato de uma incorporadora, corretor ou rodapé não é contato do proprietário.
-  if(marketing(raw)){for(const k of ['name','phone','relationship','financial','value','balance','installment','installmentPaid','installmentTotal','remaining','balloonAmount','balloonPaid','balloonTotal','occupancy','furnished','condition','permuta'])delete values[k];}
+  if(marketing(raw)){for(const k of ['ownerName','registry','zoning','name','phone','relationship','financial','value','balance','installment','installmentPaid','installmentTotal','remaining','balloonAmount','balloonPaid','balloonTotal','occupancy','furnished','condition','permuta'])delete values[k];}
   for(const [k,v] of Object.entries(values)){
    if(k==='name'&&!/(?:nome (?:do|da) (?:cliente|propriet[aá]ri[oa]|comprador[a]?)|propriet[aá]ri[oa]\s*[:=-]|cliente\s*[:=-])/i.test(raw))continue;
    if(k==='phone'&&!/(?:whatsapp|telefone|celular|contato)\s+(?:do|da)\s+(?:cliente|propriet[aá]ri[oa]|comprador[a]?)/i.test(raw))continue;
@@ -247,14 +294,14 @@ export function mergeMaterials(base,materials){
   if(Object.hasOwn(base.fields,k)&&base.fields[k]!==value){conflicts.push(FIELDS[k].label);blockedFields.push(k);continue;}
   patch[k]=value;
  }
- const result=mergeResult(base,{goal:base.goal,fields:patch});
+ const result=mergeResult(base,{goal:base.goal,fields:patch,skipped});
  const msg=[base.message,blocked.length?'Encontrei uma tabela com múltiplas unidades. Consulte a unidade desejada e a vigência da tabela no módulo Materiais do showroom; não usei valores ou estoque histórico como dados do imóvel.':'',conflicts.length?'Há informações divergentes em '+conflicts.join(', ')+'. Confirme na ficha.':''].filter(Boolean).join(' ');
  return {...base,...result,materialBlocked:blocked.length>0,blockedFields,message:msg};
 }
 export function materialModelText(typed,materials){
  // Dados extensos são lidos integralmente pelas regras locais; o modelo opcional recebe só trechos úteis,
  // sem tabelas de estoque, propaganda ou informações de contatos de terceiros.
- const parts=[String(typed||'')];
+ const parts=[String(typed||'').split('\n').filter(line=>!/(?:cpf|rg\b|senha|conta banc[aá]ria|propriet[aá]rio conforme matr[ií]cula|matr[ií]cula\s*:)/i.test(line)).join('\n')];
  for(const item of materials||[]){
   const raw=String(item.text||'');if(isInventoryMaterial(raw)||marketing(raw))continue;
   const lines=raw.split(/\n/).filter(line=>/\b(?:im[oó]vel|empreendimento|condom[ií]nio|cidade|bairro|quadra|lote|[aá]rea|metragem|unidade|andar|quartos?|su[ií]tes?|banheiros?|vagas?|[aá]gio|saldo|parcelas?|bal[oõ]es?|valor|pre[cç]o|constru[cç][aã]o|documenta[cç][aã]o|permuta)\b/i.test(line)&&!/(?:cpf|rg|senha|banco|telefone|whatsapp|contato|cliente|propriet[aá]ri[oa])/i.test(line));parts.push(lines.join('\n'));
