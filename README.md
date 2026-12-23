@@ -14,9 +14,9 @@ Projeto Firebase: `imobiliario-e62c6` (plano gratuito).
 - Oportunidades (`offers`), materiais dos empreendimentos (`materials`) e capa/visibilidade (`config/site`) também ficam no banco.
 
 ## Captações recebidas
-- O cartão da Visão geral e o menu Captações recebidas mostram os cadastros feitos por visitantes que ainda estão na etapa Nova captação. O cartão fica amarelo com pendências e neutro sem elas.
+- O cartão da Visão geral e o menu Captações recebidas mostram os cadastros feitos por visitantes que ainda estão na etapa Aguardando atendimento. O cartão fica amarelo com pendências e neutro sem elas.
 - A lista é atualizada em tempo real por uma escuta privada do Firestore, encerrada ao sair do painel. Em caso de falha, a lista mantém os dados disponíveis e oferece Atualizar.
-- Abrir a ficha não remove a pendência. Iniciar atendimento muda a etapa para Em atendimento, registra o histórico e retira o cadastro da fila sem publicar o imóvel. Também é possível alterar a etapa na ficha.
+- Abrir a ficha não remove a pendência. Iniciar atendimento muda a etapa para Em atendimento, registra o histórico e retira o cadastro da fila sem publicar o imóvel. Na ficha, escolher Nova captação (ou outra etapa) e salvar também sai da fila, mantendo o cadastro na carteira. A confirmação é persistida no registro administrativo e não reaparece ao recarregar. Cadastros manuais entram diretamente em Nova captação.
 - Novos cadastros manuais usam origem administrativa autenticada. Os antigos usam a origem histórica disponível; se não houver distinção no registro antigo, ele pode aparecer como recebido e pode ser tratado pela fila.
 - Testes: `npm run test:rules` e `npm run test:site` (emuladores, sem alterar a produção).
 

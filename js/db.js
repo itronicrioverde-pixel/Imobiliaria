@@ -165,12 +165,20 @@ function leadFromDoc(snap) {
   const legacySite = ['site-v50','site-v51'].includes(x.source) && (!base.origin || base.origin === 'Site');
   const receivedFromSite = x.source === 'site-v52' || legacySite;
   const origin = x.source === 'site-v52' ? 'Site' : x.source === 'admin-v52' ? (base.origin || 'Cadastro do corretor') : (base.origin || (legacySite ? 'Site' : 'Cadastro manual'));
+  // O estado da fila depende somente da origem do cadastro e do registro confiável
+  // salvo pelo administrador, nunca dos campos enviados pelo visitante.
+  const adminRecord=x.record&&typeof x.record==='object'&&!Array.isArray(x.record)?x.record:null;
+  const storedStage=adminRecord?.status||'Nova captação';
+  const incomingReviewed=receivedFromSite&&(adminRecord?.incomingReviewed===true||!['Nova captação','Aguardando atendimento'].includes(storedStage));
+  const status=receivedFromSite
+    ? incomingReviewed?(storedStage==='Aguardando atendimento'?'Nova captação':storedStage):'Aguardando atendimento'
+    : (base.status==='Aguardando atendimento'?'Nova captação':base.status||'Nova captação');
   return {
     status: 'Nova captação', temperature: 'Não classificado', segment: 'A definir', city: 'Rio Verde',
     history: [], nextDate: '', nextAction: '', commission: '',
     ...base,
-    origin, receivedFromSite,
-    ...(x.source === 'site-v52' && !x.record ? {status:'Nova captação',history:[]} : {}),
+    origin, receivedFromSite, incomingReviewed, status,
+    ...(x.source === 'site-v52' && !x.record ? {history:[]} : {}),
     registrationStatus: x.registrationStatus === 'Completo' ? 'Completo' : 'Incompleto',
     id: snap.id, name: x.name ?? base.name ?? '', phone: x.phone ?? base.phone ?? '', goal: x.goal ?? base.goal, created,
   };
@@ -231,10 +239,20 @@ export async function setRegistrationStatus(id, status) {
 export async function saveLead(r) {
   const record = {};
   for (const [k, v] of Object.entries(r)) if (!NOT_IN_RECORD.has(k) && v !== undefined) record[k] = v;
-  await updateDoc(doc(db, 'incomingLeads', r.id), {
-    name: String(r.name || ''), phone: String(r.phone || ''), goal: r.goal || 'vender',
-    record: clean(record), updatedAt: serverTimestamp(),
-  });
+  const ref=doc(db,'incomingLeads',r.id);
+  const payload=()=>({name:String(r.name||''),phone:String(r.phone||''),goal:r.goal||'vender',record:clean(record),updatedAt:serverTimestamp()});
+  if(r.receivedFromSite===true){
+    // Ao confirmar uma etapa fora da fila, a triagem fica registrada para que
+    // uma captação aceita como Nova captação não reapareça após atualizar.
+    await runTransaction(db,async tx=>{
+      const snap=await tx.get(ref);
+      if(!snap.exists())throw Error('Cadastro não encontrado.');
+      const current=leadFromDoc(snap);
+      if(current.incomingReviewed&&record.status==='Aguardando atendimento')throw Object.assign(Error('Esta captação já saiu da fila. Feche e reabra a ficha.'),{friendly:true});
+      record.incomingReviewed=current.incomingReviewed||record.status!=='Aguardando atendimento';
+      tx.update(ref,payload());
+    });
+  }else await updateDoc(ref,payload());
 }
 
 // Inicia atendimento sem alterar publicação, fotos ou dados financeiros. A transação
@@ -247,10 +265,11 @@ export async function startLeadService(id) {
     const snap=await tx.get(ref);
     if(!snap.exists())return false;
     const lead=leadFromDoc(snap);
-    if(!lead.receivedFromSite||lead.status!=='Nova captação')return false;
+    if(!lead.receivedFromSite||lead.incomingReviewed||lead.status!=='Aguardando atendimento')return false;
     // Copia o conteúdo bruto para preservar inclusive campos históricos e anexos.
     const record=leadBase(snap.data());
     record.status='Em atendimento';
+    record.incomingReviewed=true;
     record.history=[...(Array.isArray(lead.history)?lead.history:[]),{text:'Atendimento iniciado pelo corretor.',date:new Date().toISOString()}];
     tx.update(ref,{record:clean(record),updatedAt:serverTimestamp()});
     return true;

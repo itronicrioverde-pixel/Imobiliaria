@@ -319,6 +319,7 @@ try {
   const initialRow=admin.locator('.received-row',{hasText:'Fulano Proprietario Teste'});
   await initialRow.locator('[data-detail]').click();
   await admin.locator('#detailForm').waitFor();
+  if(await admin.locator('#detailForm [name=status]').inputValue()!=='Aguardando atendimento')throw Error('Ficha pendente deve abrir em Aguardando atendimento.');
   await admin.locator('#detail [data-close="detail"]').click();
   await initialRow.waitFor();
   const initialId=await initialRow.locator('[data-start-service]').getAttribute('data-start-service');
@@ -339,15 +340,32 @@ try {
   await newRow.waitFor();
   if(await admin.locator('.received-row').count()!==1||await admin.locator('.received-row',{hasText:'Cliente manual teste'}).count())throw Error('Cadastro manual gerou alerta.');
   ok('cadastro feito por outro navegador aparece ao vivo, sem recarregar; cadastro manual não gera alerta');
-  await newRow.locator('[data-start-service]').click();
+  await newRow.locator('[data-detail]').click();
+  await admin.locator('#detailForm').waitFor();
+  if(await admin.locator('#detailForm [name=status]').inputValue()!=='Aguardando atendimento')throw Error('A captação online não abriu na etapa da fila.');
+  await admin.click('#detailForm [type=submit]');
+  await expectToast(admin,'Alterações salvas');
+  await newRow.waitFor();
+  await newRow.locator('[data-detail]').click();
+  await admin.locator('#detailForm').waitFor();
+  if(await admin.locator('#detailForm [name=status]').inputValue()!=='Aguardando atendimento')throw Error('Salvar mantendo a etapa não deve retirar da fila.');
+  await admin.selectOption('#detailForm [name=status]','Nova captação');
+  await admin.click('#detailForm [type=submit]');
+  await expectToast(admin,'Alterações salvas');
   await admin.locator('.received-list').waitFor({state:'hidden'});
-  await admin.evaluate(async ids=>{const db=await backend();for(const id of ids)await db.deleteLead(id);},[manualId,onlineId]);
+  const reviewed=await admin.evaluate(async ids=>{const db=await backend(),all=await db.loadLeads();return ids.map(id=>{const r=all.find(x=>x.id===id);return {id:r?.id,status:r?.status,incomingReviewed:r?.incomingReviewed};});},[manualId,onlineId]);
+  if(reviewed[0].status!=='Nova captação'||reviewed[1].status!=='Nova captação'||reviewed[1].incomingReviewed!==true)throw Error('Alterar para Nova captação não persistiu a triagem, ou removeu o cadastro.');
+  ok('salvar Nova captação retira da fila e mantém o cadastro na carteira');
   await admin.reload();
   await admin.locator('#adminView').waitFor({state:'visible'});
   await admin.click('[data-view="dashboard"]');
   await admin.waitForFunction(()=>document.querySelector('#receivedCount')?.textContent==='0',null,{timeout:20000});
   if(await admin.locator('#receivedCard.has-pending').count())throw Error('Atendimento reapareceu após recarregar.');
-  ok('fila vazia volta à cor neutra e atendimento permanece após recarregar');
+  await admin.click('[data-view="all"]');
+  await admin.locator('tr',{hasText:'Cliente online teste'}).getByText('Nova captação',{exact:true}).waitFor();
+  await admin.evaluate(async ids=>{const db=await backend();for(const id of ids)await db.deleteLead(id);},[manualId,onlineId]);
+  await admin.evaluate(()=>reloadAdminData());
+  ok('fila vazia e nova captação aceita continuam corretas após recarregar');
 
   // Registros antigos continuam classificados no segmento com o novo nome.
   await admin.evaluate(async()=>{
@@ -963,7 +981,7 @@ try {
   await admin.click('[data-view="received"]');
   await admin.locator('#adminContent',{hasText:'Cliente Voz Teste'}).waitFor({timeout:20000});
   const voiceResult=await admin.evaluate(async()=>{const db=await backend();const r=(await db.loadLeads()).find(x=>x.name==='Cliente Voz Teste');return {source:r?.receivedFromSite,status:r?.status,published:r?.listingPublished,phone:r?.phone};});
-  if(!voiceResult.source||voiceResult.status!=='Nova captação'||voiceResult.published||!voiceResult.phone)throw Error('Captação por voz não ficou privada e pendente.');
+  if(!voiceResult.source||voiceResult.status!=='Aguardando atendimento'||voiceResult.published||!voiceResult.phone)throw Error('Captação por voz não ficou privada e pendente.');
   await voiceVisitor.goto(BASE+'#imoveis');
   if((await voiceVisitor.locator('#allGrid').innerText()).includes('Cliente Voz Teste'))throw Error('Identificação privada publicada.');
   const fallback=await newPage({width:320,height:844});
