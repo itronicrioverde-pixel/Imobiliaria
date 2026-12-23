@@ -393,36 +393,50 @@ function mountCapturePriceM2(form,state,options={}){
  const price=form.elements.value,finance=form.elements.financial,anchor=options.anchor||form.elements.iptu?.closest('.field');
  if(!price||!finance||!anchor)return null;
  const root=document.createElement('section');root.className='capture-price-m2';root.setAttribute('aria-label','Cálculo por metro quadrado');
- root.innerHTML=`<div class="capture-price-m2-head"><strong>Calcular valor por m²</strong><small>O valor de venda manual permanece disponível.</small></div><div class="capture-price-m2-grid">
+ root.innerHTML=`<div class="capture-price-m2-head"><strong>Calcular valor por m²</strong><small>O valor manual permanece disponível.</small></div><div class="capture-price-m2-grid">
  <label class="field"><span>Área utilizada</span><select id="captureM2Basis"><option value="landArea">Metragem do imóvel (m²)</option><option value="area">Área construída (m²)</option></select></label>
  <label class="field"><span>Valor do m² (R$)</span><input id="captureM2Rate" type="text" data-brl inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
  <div class="capture-price-m2-total"><span>Valor calculado</span><strong id="captureM2Total">—</strong><small id="captureM2Formula"></small></div>
  <button id="captureM2Apply" type="button" class="dark-action" disabled>Confirmar e usar valor</button>
- </div><p id="captureM2Status" class="capture-price-m2-status" role="status"></p><button type="button" id="captureM2Manual" class="subtle-btn" hidden>Manter valor manual</button>`;
+ </div><div id="captureM2ModeWrap" class="capture-price-m2-mode" hidden><label class="field"><span>O valor calculado representa</span><select id="captureM2Mode"><option value="pedido">Valor pedido (sem saldo devedor)</option><option value="integral">Valor integral do imóvel (inclui saldo)</option></select></label><div id="captureM2Transfer" class="capture-price-m2-transfer"></div></div><p id="captureM2Status" class="capture-price-m2-status" role="status"></p><button type="button" id="captureM2Manual" class="subtle-btn" hidden>Manter valor manual</button>`;
  if(options.prefix)root.innerHTML=root.innerHTML.replace(/id="captureM2/g,'id="'+options.prefix);
- anchor.after(root);const q=id=>root.querySelector('#'+(options.prefix?id.replace('captureM2',options.prefix):id)),basis=q('captureM2Basis'),rate=q('captureM2Rate'),total=q('captureM2Total'),formula=q('captureM2Formula'),apply=q('captureM2Apply'),status=q('captureM2Status'),manual=q('captureM2Manual');
- basis.value=state.basis||(Number(form.elements.landArea?.value)>0?'landArea':Number(form.elements.area?.value)>0?'area':'landArea');rate.value=brlDisplay(state.rate||'');bindBRL(root);
- const current=()=>{const built= basis.value==='area',el=form.elements[basis.value];const a=el&&!el.disabled&&!el.closest('[hidden]')?el.value:'';const r=brlCanonical(rate.value);return {a,r,value:capturePriceM2(a,r),basis:basis.value,financial:finance.value};};
- const changed=()=>{const v=current();return state.applied&&(state.applied.basis!==v.basis||state.applied.a!==v.a||state.applied.r!==v.r||v.financial!=='Quitado')&&brlCanonical(price.value)===state.applied.value;};
+ anchor.after(root);const q=id=>root.querySelector('#'+(options.prefix?id.replace('captureM2',options.prefix):id)),basis=q('captureM2Basis'),rate=q('captureM2Rate'),total=q('captureM2Total'),formula=q('captureM2Formula'),apply=q('captureM2Apply'),status=q('captureM2Status'),manual=q('captureM2Manual'),modeWrap=q('captureM2ModeWrap'),mode=q('captureM2Mode'),transfer=q('captureM2Transfer');
+ const isDebtType=f=>['Ágio / cessão de direitos','Financiado / saldo devedor','Parcelado com construtora'].includes(f);
+ const currency=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+ basis.value=state.basis||(Number(form.elements.landArea?.value)>0?'landArea':Number(form.elements.area?.value)>0?'area':'landArea');rate.value=brlDisplay(state.rate||'');mode.value=state.mode||'pedido';bindBRL(root);
+ const current=()=>{
+  const el=form.elements[basis.value],a=el&&!el.disabled&&!el.closest('[hidden]')?el.value:'',r=brlCanonical(rate.value),value=capturePriceM2(a,r),financial=finance.value,debt=isDebtType(financial),destination=debt?mode.value:'pedido';
+  const balance=destination==='integral'?brlCanonical(form.elements.balance?.value):'';
+  const difference=value!==''&&balance!==''?Math.round((Number(value)-Number(balance))*100)/100:NaN;
+  const applyValue=destination==='integral'?(Number.isFinite(difference)&&difference>0?String(difference):''):value;
+  return {a,r,value,applyValue,basis:basis.value,financial,debt,destination,balance};
+ };
+ const changed=()=>{const v=current(),p=state.applied;return !!(p&&(p.basis!==v.basis||p.a!==v.a||p.r!==v.r||p.financial!==v.financial||p.destination!==v.destination||p.balance!==v.balance)&&brlCanonical(price.value)===p.applyValue);};
  function refresh(){
   const builtOption=basis.querySelector('option[value=area]');builtOption.disabled=form.elements.area?.disabled===true;
   if(builtOption.disabled&&basis.value==='area')basis.value='landArea';
-  state.basis=basis.value;state.rate=brlCanonical(rate.value);const v=current();
-  total.textContent=v.value?Number(v.value).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'—';
-  formula.textContent=v.value?Number(v.a).toLocaleString('pt-BR',{maximumFractionDigits:2})+' m² × '+Number(v.r).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'Informe a área e o valor do m².';
-  apply.disabled=!v.value||v.financial!=='Quitado';
+  state.basis=basis.value;state.rate=brlCanonical(rate.value);state.mode=mode.value;const v=current();
+  total.textContent=v.value?currency(v.value):'—';
+  formula.textContent=v.value?Number(v.a).toLocaleString('pt-BR',{maximumFractionDigits:2})+' m² × '+currency(v.r):'Informe a área e o valor do m².';
+  modeWrap.hidden=!v.debt;
+  const agio=v.financial==='Ágio / cessão de direitos',fieldLabel=agio?'Valor do ágio':'Valor pedido';
+  mode.options[0].textContent=fieldLabel+' (sem saldo devedor)';
+  transfer.textContent=v.debt&&v.value&&v.applyValue?fieldLabel+' a preencher: '+currency(v.applyValue)+(v.destination==='integral'?' (saldo '+currency(v.balance)+' deduzido).':' (saldo devedor separado).'):'';
+  apply.disabled=!v.applyValue;
   const stale=changed();manual.hidden=!stale;
-  if(stale)status.textContent='A área, o preço por m² ou a situação financeira mudou. Confirme o novo total ou escolha manter o valor manual após conferir.';
-  else if(v.value&&v.financial!=='Quitado')status.textContent='Estimativa do valor integral do imóvel. Selecione Quitado para transferir ao valor de venda; ágio e saldo devedor devem ser informados separadamente.';
-  else if(state.applied&&brlCanonical(price.value)===state.applied.value)status.textContent='Valor calculado confirmado. Você ainda pode alterar o valor de venda manualmente.';
-  else if(v.value)status.textContent='Confira o cálculo com o proprietário e confirme para usar este valor na ficha.';
+  if(stale)status.textContent='A área, preço por m², saldo ou condição mudou. Confirme novamente ou mantenha manualmente após conferir.';
+  else if(v.value&&v.debt&&v.destination==='integral'&&v.balance==='')status.textContent='Informe o saldo devedor atual na ficha para deduzir do valor integral.';
+  else if(v.value&&v.debt&&v.destination==='integral'&&!v.applyValue)status.textContent='O saldo deve ser menor que o valor integral para calcular um valor pedido positivo. Confira o saldo ou use a opção manual.';
+  else if(state.applied&&brlCanonical(price.value)===state.applied.applyValue)status.textContent='Valor confirmado na ficha. Você ainda pode alterá-lo manualmente.';
+  else if(v.value&&v.debt)status.textContent='Escolha se o cálculo representa o valor pedido ou o valor integral com saldo devedor. Confira antes de confirmar.';
+  else if(v.value)status.textContent='Confira o cálculo e confirme para usar este valor na ficha.';
   else status.textContent='';
  }
- rate.addEventListener('input',refresh);basis.addEventListener('change',refresh);
- form.addEventListener('input',e=>{if([form.elements.area,form.elements.landArea,price].includes(e.target)){if(e.target===price&&state.applied&&brlCanonical(price.value)!==state.applied.value)state.applied=null;refresh();}});
+ rate.addEventListener('input',refresh);basis.addEventListener('change',refresh);mode.addEventListener('change',refresh);
+ form.addEventListener('input',e=>{if([form.elements.area,form.elements.landArea,form.elements.balance,price].includes(e.target)){if(e.target===price&&state.applied&&brlCanonical(price.value)!==state.applied.applyValue)state.applied=null;refresh();}});
  finance.addEventListener('change',refresh);form.elements.type?.addEventListener('change',refresh);
- apply.onclick=()=>{const v=current();if(!v.value||v.financial!=='Quitado')return;price.value=brlDisplay(v.value);state.applied=v;price.dispatchEvent(new Event('input',{bubbles:true}));refresh();};
+ apply.onclick=()=>{const v=current();if(!v.applyValue)return;price.value=brlDisplay(v.applyValue);state.applied=v;price.dispatchEvent(new Event('input',{bubbles:true}));refresh();};
  manual.onclick=()=>{state.applied=null;refresh();price.focus();};
  refresh();
- return {validate:()=>changed()?'Confira o valor de venda após a alteração do cálculo por m²: confirme o novo valor ou escolha manter manualmente.':''};
+ return {validate:()=>changed()?'Confira o valor após a alteração do cálculo por m²: confirme o novo valor ou escolha manter manualmente.':''};
 }

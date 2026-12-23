@@ -824,3 +824,8 @@ html{scroll-behavior:auto}
 .capture-price-m2-status:empty{display:none}
 .capture-price-m2 [hidden]{display:none!important}
 @media(max-width:720px){.capture-price-m2-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.capture-price-m2-grid .dark-action{min-height:44px}.capture-price-m2-total strong{font-size:17px}.capture-price-m2-head small{font-size:11px}}
+
+/* Destino do valor para imóveis financiados, parcelados e cessão. */
+.capture-price-m2-mode{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:10px;align-items:end;margin-top:10px}
+.capture-price-m2-transfer{font-size:12px;font-weight:600;color:#345b45;padding:8px 0;overflow-wrap:anywhere}
+@media(max-width:720px){.capture-price-m2-mode{grid-template-columns:1fr;gap:4px}.capture-price-m2-transfer{padding:0}}
